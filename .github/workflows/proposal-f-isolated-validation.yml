@@ -14,7 +14,7 @@ permissions:
 jobs:
   emulator-validation:
     if: github.ref == 'refs/heads/v4-proposed-f'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
       run:
