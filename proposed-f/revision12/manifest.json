@@ -1,0 +1,18 @@
+{
+  "source_sha256": "62088326bc9a9fa2b32a7361596be7eae50a3216b03e0dd16dd18d5654c6180d",
+  "preview_sha256": "c1ac059bc18d09c3b6b289356800b91320c7a07e403360def7b99d172bed4289",
+  "files": {
+    "comparison-shell.html": "9a33bb7bd3129b66eb08e0d11aee576ec48566ccdccf5076f4e04a1841c68405",
+    "coach.html": "f712f03ed4c1396130c87ad165a4a80b980f4163f57db28c0be599640878fe87",
+    "client.html": "44524e778c3b707de3ca8ee3b834e0621bbdd86d9e91c425354bcab9691d0da8"
+  },
+  "fixtures": {
+    "enhanced-logos": "e925c0d68ea49f2bcf516e187eeae5230042906e6ab09fe353f6c2514b407c0a",
+    "official-logos": "08c5419adf267cc0ff4fd02c3301d658d29489d97947e265e7e59488cc5fd442",
+    "assets": "ce8fe30073d3e0dfb575e157fd87cf731d03ebf68e34c8cdd620320b2a1299e3",
+    "legacy": "1dc4971c3c8cb835a57dd61c366d6ef908e634ec328e908bcb99a634e60a4fd8",
+    "baseline-app": "87877a886a488bedc5312a27e0097567f859c0b8f81df2f88edaae7b1c29ed74",
+    "coach-legacy": "bd5ca03e72b452ebad46205b9dffe19ce51d01406c82d08538a62c03b132d061"
+  },
+  "status": "isolated fictional-data design checkpoint; not production"
+}
