@@ -2,6 +2,7 @@
 import { firebaseConfig, json } from '../../lib/config.mjs';
 import { verifySession } from './session.js';
 import { verifyCoachManifest } from '../../proposed-f/release-preflight/coach-manifest-preview.mjs';
+import { probeCloudinary } from '../../proposed-f/release-preflight/cloudinary-probe.mjs';
 
 const PROJECT = 'icare-crm';
 const APP = '1:810573682570:web:501c06f852f0ff91291a73';
@@ -50,7 +51,7 @@ function recentPasswordToken(header, now) {
       claims.auth_time <= now+60 && claims.firebase?.sign_in_provider === 'password';
   } catch { return false; }
 }
-export async function handleAuth(request, env, {verify=verifySession, now=()=>Date.now()/1000, manifestCheck=verifyCoachManifest}={}) {
+export async function handleAuth(request, env, {verify=verifySession, now=()=>Date.now()/1000, manifestCheck=verifyCoachManifest, cloudCheck=probeCloudinary}={}) {
   const url = new URL(request.url);
   if (url.protocol !== 'https:' || url.pathname !== PATH) return deny('Not found.',404);
   if (!['GET','POST'].includes(request.method)) return deny('Unsupported operation.',405);
@@ -61,6 +62,13 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
   let cfg;
   try { cfg = config(env); } catch { return sessionResponse({error:'Preview Firebase configuration missing or mismatched. Check Preview environment variables.'},503,clearCookie); }
   if (request.method === 'POST') {
+    if(request.headers.get('X-iCare-Action')==='connection-check'){
+      if(!await checkPreviewSession(request,env,{verify,now}))return deny('Sign in again to verify service connectivity.',401);
+      try{
+        const result=await cloudCheck(env);
+        return json({firebaseIdentityVerified:true,cloudinaryConfigured:result.cloudinaryConfigured===true,cloudinaryReachable:result.cloudinaryReachable===true,databaseEnabled:false});
+      }catch{return deny('Connectivity check unavailable. No client records or media were accessed.',503);}
+    }
     if(request.headers.get('X-iCare-Action')==='permission-check'){
       if(!await checkPreviewSession(request,env,{verify,now}))return deny('Sign in again to verify your workspace permissions.',401);
       try{
@@ -86,13 +94,19 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
 <style nonce="${nonce}">*{box-sizing:border-box}body{margin:0;padding:24px;font:16px/1.5 system-ui,sans-serif;color:#29211e;background:#f0e3d9;min-height:100vh;display:grid;place-items:center}main{max-width:480px;width:100%;padding:24px;border:1px solid #b9a29a;border-radius:16px;background:#fff}h1{font-size:24px;margin:8px 0}p{margin:8px 0 16px}label{display:block;margin:16px 0 8px}input,button{font:inherit;width:100%;min-height:48px;padding:8px 16px;border:1px solid #8a7470;border-radius:8px}button{margin-top:16px;background:#603e40;color:#fff;cursor:pointer}button:disabled{opacity:.65}a{color:#603e40}small{color:#5d514d}#result{min-height:48px} [hidden]{display:none!important}</style></head>
 <body><main><small>iCare Fitness · Preview authentication only</small><h1>Verify your coach account</h1><p>Use your existing Firebase coach login. No client data is loaded or changed.</p>
 <form id="login" ${active?'hidden':''}><label for="email">Coach email</label><input id="email" type="email" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button id="submit" type="submit">Verify coach sign-in</button></form>
-<p id="result" role="status" aria-live="polite">${active?'Coach identity verified. Database disabled.':'Waiting for sign-in.'}</p><div id="success" ${active?'':'hidden'}><p>Coach identity verified. Database remains disabled. The design preview contains fictional data only.</p><p><a href="/">Open unchanged Proposal F design preview</a></p><button id="permissions" type="button">Check Firebase workspace permissions</button><p id="permissionResult" role="status" aria-live="polite"></p><button id="again" type="button">Sign out of preview</button></div><small>Preview session expires within five minutes. No refresh token is retained. Signing out does not sign out your production CRM.</small></main>
+<p id="result" role="status" aria-live="polite">${active?'Coach identity verified. Database disabled.':'Waiting for sign-in.'}</p><div id="success" ${active?'':'hidden'}><p>Coach identity verified. Database remains disabled. The design preview contains fictional data only.</p><p><a href="/">Open unchanged Proposal F design preview</a></p><button id="permissions" type="button">Check Firebase workspace permissions</button><p id="permissionResult" role="status" aria-live="polite"></p><button id="connections" type="button">Check Firebase and Cloudinary connections</button><p id="connectionResult" role="status" aria-live="polite"></p><button id="again" type="button">Sign out of preview</button></div><small>Preview session expires within five minutes. No refresh token is retained. Signing out does not sign out your production CRM.</small></main>
 <script nonce="${nonce}">(() => {'use strict'; const key=${key}; const el=id=>document.getElementById(id),form=el('login'),status=el('result'),button=el('submit');
 el('permissions').addEventListener('click',async()=>{
  const b=el('permissions'),out=el('permissionResult');b.disabled=true;out.textContent='Checking read-only workspace metadata…';
  try{const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'permission-check'},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',signal:AbortSignal.timeout(40000)});const j=await r.json();if(!r.ok)throw Error(j.error||'Permission check unavailable.');
  out.textContent='Anonymous access: '+(j.anonymousDenied===true?'denied':'NOT verified')+'. Coach workspace manifest: '+(j.coachManifestCompatible===true?'readable and compatible':'NOT verified')+'. Other signed-in accounts still require isolation testing. Client records remain disabled.';
  }catch(e){out.textContent=e.message||'Permission check unavailable.';}finally{b.disabled=false;}
+});
+el('connections').addEventListener('click',async()=>{
+ const b=el('connections'),out=el('connectionResult');b.disabled=true;out.textContent='Checking authenticated service connectivity…';
+ try{const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'connection-check'},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',signal:AbortSignal.timeout(40000)});const j=await r.json();if(!r.ok)throw Error(j.error||'Connection check unavailable.');
+ out.textContent='Firebase identity: '+(j.firebaseIdentityVerified===true?'verified':'NOT verified')+'. Cloudinary configuration: '+(j.cloudinaryConfigured===true?'present':'missing')+'. Cloudinary authenticated ping: '+(j.cloudinaryReachable===true?'passed':'NOT verified')+'. No client records or media were accessed.';
+ }catch(e){out.textContent=e.message||'Connectivity check unavailable.';}finally{b.disabled=false;}
 });
 el('again').addEventListener('click',async()=>{el('again').disabled=true;try{const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'signout'},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin'});if(!r.ok||!(await r.json()).signedOut)throw Error('Sign-out could not be confirmed.');location.replace('/api/auth');}catch(e){status.textContent=e.message;}finally{el('again').disabled=false;}});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 form.addEventListener('submit',async e=>{e.preventDefault();if(button.disabled)return;button.disabled=true;status.textContent='Verifying with Firebase…';let password=el('password').value;el('password').value='';let token=null;try{
