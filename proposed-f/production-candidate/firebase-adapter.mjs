@@ -7,7 +7,7 @@ import {collection,doc,query,orderBy,limit,onSnapshot,getDocFromServer,runTransa
 import {scope,message,checkin,measurement,review,communications} from '../authorization/workflow-model.mjs';
 import {contactInput,trainingLogInput} from '../sync/module-input.mjs';
 export function createProductionCandidateAdapter({firebase,coachUid,expectedOrigin,releaseAuthorized=false}){
- if(releaseAuthorized!==true||location.protocol!=='https:'||location.origin!==expectedOrigin||location.hostname.endsWith('.pages.dev')||firebase?.projectId!=='icare-crm'||firebase?.authDomain!=='icare-crm.firebaseapp.com'||firebase?.appId!=='1:810573682570:web:501c06f852f0ff91291a73'||!idValid(coachUid)||coachUid==='demo-coach')throw Error('Live V4 configuration not authorized');
+ if(releaseAuthorized!==true||location.protocol!=='https:'||location.origin!==expectedOrigin||location.hostname==='v4-proposed-f.icarecrm.pages.dev'||firebase?.projectId!=='icare-crm'||firebase?.authDomain!=='icare-crm.firebaseapp.com'||firebase?.appId!=='1:810573682570:web:501c06f852f0ff91291a73'||!idValid(coachUid)||coachUid==='demo-coach')throw Error('Live V4 configuration not authorized');
  // Require approved deployment and a verified identity. Never fall back to local or legacy data.
  const app=initializeApp(firebase,'icare-v4-live'),auth=initializeAuth(app,{persistence:inMemoryPersistence}),db=initializeFirestore(app,{localCache:memoryLocalCache()});
  const prefix=['icareV4','workspace'];
@@ -44,7 +44,7 @@ export function createProductionCandidateAdapter({firebase,coachUid,expectedOrig
     case 'logTraining':scope(s,cid,'logTraining',coachUid);name='trainingLogs';fields=trainingLogInput(input);break;
     case 'setMessaging':if(s.role!=='coach')throw Error('Access denied');await runTransaction(db,async tx=>{if(auth.currentUser?.uid!==s.identity.uid)throw Error('Session changed');tx.set(comm(cid),communications(input));});return;
     default:throw Error('Unknown action');}
-   const ref=doc(col(cid,name));await runTransaction(db,async tx=>{if(auth.currentUser?.uid!==s.identity.uid)throw Error('Session changed');tx.set(ref,{...fields,clientId:cid,createdByUid:s.identity.uid,createdAt:serverTimestamp()});});return ref.id;
+   const recordRef=doc(col(cid,name));await runTransaction(db,async tx=>{if(auth.currentUser?.uid!==s.identity.uid)throw Error('Session changed');tx.set(recordRef,{...fields,clientId:cid,createdByUid:s.identity.uid,createdAt:serverTimestamp()});});return recordRef.id;
   }
  };
 }
