@@ -1,0 +1,88 @@
+// NON-DEPLOYABLE review fragment. Insert only after inspecting actual deployed rules.
+// Replace __V4_REVIEWED_COACH_UID__ with authorized coach UID in a separately approved release.
+// Does not replace or grant access to the original users/{uid}/crm workspace.
+match /icareV4/workspace {
+  function coach() { return request.auth != null && request.auth.uid == '__V4_REVIEWED_COACH_UID__' && request.auth.token.email_verified == true; }
+  function signed() { return request.auth != null && request.auth.token.email_verified == true; }
+  function validId(x) { return x is string && x.matches('^[A-Za-z0-9_-]{1,100}$') && !(x in ['__proto__','constructor','prototype']); }
+  function accountPath(uid) { return /databases/$(database)/documents/icareV4/workspace/accounts/$(uid); }
+  function indexPath(cid) { return /databases/$(database)/documents/icareV4/workspace/clientAccountIndex/$(cid); }
+  function permissionPath(cid) { return /databases/$(database)/documents/icareV4/workspace/clients/$(cid)/permissions/current; }
+  function active(cid) { return signed() && exists(accountPath(request.auth.uid)) && get(accountPath(request.auth.uid)).data.uid == request.auth.uid && get(accountPath(request.auth.uid)).data.clientId == cid && get(accountPath(request.auth.uid)).data.status == 'active' && exists(indexPath(cid)) && get(indexPath(cid)).data.uid == request.auth.uid && get(indexPath(cid)).data.clientId == cid; }
+  function permitted(cid,p) { return active(cid) && exists(permissionPath(cid)) && get(permissionPath(cid)).data[p] == true; }
+  function permissionShape(p) { return p.keys().hasAll(['viewProfile','editContact','viewCalendar','requestAppointment','viewPrograms','viewWorkouts','logTraining','completeWorkout','recordMeasurements','viewProgress','uploadPhotos','viewPhotos','uploadDocuments','viewResources','completeOnboarding','submitCheckins','viewCheckins','viewNutrition','logNutrition','viewSharedNotes','submitNotes','exportOwn']) && p.keys().hasOnly(['viewProfile','editContact','viewCalendar','requestAppointment','viewPrograms','viewWorkouts','logTraining','completeWorkout','recordMeasurements','viewProgress','uploadPhotos','viewPhotos','uploadDocuments','viewResources','completeOnboarding','submitCheckins','viewCheckins','viewNutrition','logNutrition','viewSharedNotes','submitNotes','exportOwn']) && p.viewProfile is bool && p.editContact is bool && p.viewCalendar is bool && p.requestAppointment is bool && p.viewPrograms is bool && p.viewWorkouts is bool && p.logTraining is bool && p.completeWorkout is bool && p.recordMeasurements is bool && p.viewProgress is bool && p.uploadPhotos is bool && p.viewPhotos is bool && p.uploadDocuments is bool && p.viewResources is bool && p.completeOnboarding is bool && p.submitCheckins is bool && p.viewCheckins is bool && p.viewNutrition is bool && p.logNutrition is bool && p.viewSharedNotes is bool && p.submitNotes is bool && p.exportOwn is bool; }
+  function validAccount(d,uid) { return d.keys().hasOnly(['uid','clientId','status','createdAt','updatedAt']) && d.uid == uid && validId(uid) && uid != '__V4_REVIEWED_COACH_UID__' && validId(d.clientId) && d.status in ['pending','active','suspended'] && d.createdAt is timestamp && d.updatedAt == request.time; }
+  match /accounts/{uid} {
+   allow get: if coach() || (request.auth != null && request.auth.uid == uid);
+   allow list: if coach();
+   allow create: if coach() && validAccount(request.resource.data,uid) && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time && !exists(indexPath(request.resource.data.clientId)) && getAfter(indexPath(request.resource.data.clientId)).data.uid == uid && getAfter(indexPath(request.resource.data.clientId)).data.clientId == request.resource.data.clientId && permissionShape(getAfter(permissionPath(request.resource.data.clientId)).data);
+   allow update: if coach() && validAccount(request.resource.data,uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt']) && get(indexPath(resource.data.clientId)).data.uid == uid;
+  }
+  match /clientAccountIndex/{cid} {
+   allow get: if coach() || active(cid);
+   allow list: if coach();
+   allow create: if coach() && validId(cid) && request.resource.data.keys().hasOnly(['uid','clientId']) && request.resource.data.clientId == cid && validId(request.resource.data.uid) && !exists(accountPath(request.resource.data.uid)) && getAfter(accountPath(request.resource.data.uid)).data.clientId == cid && getAfter(accountPath(request.resource.data.uid)).data.uid == request.resource.data.uid;
+  }
+  match /clients/{cid}/permissions/current {
+   allow get: if coach() || active(cid);
+   allow create, update: if coach() && validId(cid) && permissionShape(request.resource.data);
+  }
+  // Minimal vertical slice only: all unspecified modules, media and legacy workspace remain denied.
+  match /clients/{cid}/profile/current {
+   allow get: if coach() || permitted(cid,'viewProfile');
+   allow create, update: if coach() && validId(cid) && request.resource.data.keys().hasOnly(['clientId','displayName','program','startDate']) && request.resource.data.clientId == cid && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 120 && request.resource.data.program is string && request.resource.data.program.size() <= 120 && request.resource.data.startDate is string && request.resource.data.startDate.size() <= 10;
+  }
+  match /clients/{cid}/contact/current {
+   function contactShape(d) { return d.keys().hasOnly(['clientId','phone','goal','updatedAt']) && d.clientId == cid && d.phone is string && d.phone.size() <= 40 && d.goal is string && d.goal.size() <= 1000 && d.updatedAt == request.time; }
+   allow get: if coach() || permitted(cid,'viewProfile');
+   allow create, update: if (coach() || permitted(cid,'editContact')) && contactShape(request.resource.data);
+  }
+  match /clients/{cid}/programs/{assignmentId} {
+   allow read: if coach() || permitted(cid,'viewPrograms');
+   allow create, update: if coach();
+  }
+  match /clients/{cid}/workouts/{workoutId} {
+   allow read: if coach() || permitted(cid,'viewWorkouts');
+   allow create, update: if coach();
+  }
+  match /clients/{cid}/calendar/{eventId} {
+   allow read: if coach() || permitted(cid,'viewCalendar');
+   allow create, update: if coach();
+  }
+  match /clients/{cid}/trainingLogs/{logId} {
+   function validLog(d) { return d.keys().hasOnly(['clientId','createdByUid','workoutId','reps','weightKg','rpe','createdAt']) && d.clientId == cid && d.createdByUid == request.auth.uid && validId(d.workoutId) && exists(/databases/$(database)/documents/icareV4/workspace/clients/$(cid)/workouts/$(d.workoutId)) && d.reps is int && d.reps >= 0 && d.reps <= 500 && d.weightKg is number && d.weightKg >= 0 && d.weightKg <= 1000 && d.rpe is number && d.rpe >= 0 && d.rpe <= 10 && d.createdAt == request.time; }
+   allow read: if coach() || permitted(cid,'logTraining') || permitted(cid,'viewProgress');
+   allow create: if (coach() || permitted(cid,'logTraining')) && validLog(request.resource.data);
+  }
+  match /adminClients/{cid}/privateNotes/{noteId} { allow read, create, update: if coach(); }
+  // New V4 workflow slice. Explicit coach-managed communication opt-in, default deny.
+  function communicationPath(cid) { return /databases/$(database)/documents/icareV4/workspace/clients/$(cid)/communicationAccess/current; }
+  function communicationAllowed(cid,p) { return active(cid) && exists(communicationPath(cid)) && get(communicationPath(cid)).data[p] == true; }
+  function textField(t,n) { return t is string && t.size() <= n; }
+  function stamped(d,cid) { return d.clientId == cid && d.createdByUid == request.auth.uid && d.createdAt == request.time; }
+  match /clients/{cid}/communicationAccess/current {
+   allow get: if coach() || active(cid);
+   allow create, update: if coach() && validId(cid) && request.resource.data.keys().hasAll(['read','send']) && request.resource.data.keys().hasOnly(['read','send']) && request.resource.data.read is bool && request.resource.data.send is bool && (!request.resource.data.send || request.resource.data.read);
+  }
+  match /clients/{cid}/messages/{messageId} {
+   function validMessage(d) { return d.keys().hasOnly(['clientId','createdByUid','senderRole','text','createdAt']) && stamped(d,cid) && textField(d.text,2000) && d.text.size() > 0 && ((coach() && d.senderRole == 'coach') || (!coach() && d.senderRole == 'client')); }
+   allow read: if coach() || communicationAllowed(cid,'read');
+   allow create: if (coach() || (communicationAllowed(cid,'read') && communicationAllowed(cid,'send'))) && validMessage(request.resource.data);
+  }
+  match /clients/{cid}/checkins/{checkinId} {
+   function validCheckin(d) { return d.keys().hasOnly(['clientId','createdByUid','energy','reflection','pain','createdAt']) && stamped(d,cid) && d.energy is number && d.energy >= 1 && d.energy <= 10 && textField(d.reflection,2000) && textField(d.pain,2000); }
+   allow read: if coach() || permitted(cid,'viewCheckins');
+   allow create: if permitted(cid,'submitCheckins') && validCheckin(request.resource.data);
+  }
+  match /clients/{cid}/checkinReviews/{reviewId} {
+   function validReview(d) { return d.keys().hasOnly(['clientId','createdByUid','checkinId','response','createdAt']) && stamped(d,cid) && validId(d.checkinId) && exists(/databases/$(database)/documents/icareV4/workspace/clients/$(cid)/checkins/$(d.checkinId)) && textField(d.response,2000) && d.response.size() > 0; }
+   allow read: if coach() || permitted(cid,'viewCheckins');
+   allow create: if coach() && validReview(request.resource.data);
+  }
+  match /clients/{cid}/measurements/{measurementId} {
+   function validMeasurement(d) { return d.keys().hasOnly(['clientId','createdByUid','weightKg','createdAt']) && stamped(d,cid) && d.weightKg is number && d.weightKg >= 20 && d.weightKg <= 400; }
+   allow read: if coach() || permitted(cid,'viewProgress');
+   allow create: if (coach() || permitted(cid,'recordMeasurements')) && validMeasurement(request.resource.data);
+  }
+  match /{document=**} { allow read, write: if false; }
+}
