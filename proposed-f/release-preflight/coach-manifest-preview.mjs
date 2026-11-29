@@ -5,7 +5,7 @@ const UID=/^[A-Za-z0-9_-]{1,128}$/;
 export async function verifyCoachManifest({uid,token},fetcher=fetch){
   if(!UID.test(uid||'')||typeof token!=='string'||!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(token)||token.length>3600)throw Error('Invalid verified session.');
   const url=`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/users/${encodeURIComponent(uid)}/crm/current`;
-  const get=(headers)=>fetcher(url,{method:'GET',headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
+  const get=(headers)=>fetcher(url,{method:'GET',headers,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(15000)});
   const report=(anonymousDenied,coachManifestCompatible,diagnostic)=>({anonymousDenied,coachManifestCompatible,readyForRoster:false,diagnostic});
   const discard=async response=>{try{await response.body?.cancel();}catch{}};
   let anonymous;
