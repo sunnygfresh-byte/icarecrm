@@ -116,7 +116,7 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
 el('permissions').addEventListener('click',async()=>{
  const b=el('permissions'),out=el('permissionResult');b.disabled=true;out.textContent='Checking read-only workspace metadata…';
  try{const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'permission-check'},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',signal:AbortSignal.timeout(40000)});const j=await r.json();if(!r.ok)throw Error(j.error||'Permission check unavailable.');
- out.textContent='Anonymous access: '+(j.anonymousDenied===true?'denied':'NOT verified')+'. Coach workspace manifest: '+(j.coachManifestCompatible===true?'readable and compatible':'NOT verified')+'. Other signed-in accounts still require isolation testing. Client records remain disabled.';
+ out.textContent='Anonymous access: '+(j.anonymousDenied===true?'denied':'NOT verified')+'. Coach workspace manifest: '+(j.coachManifestCompatible===true?'readable and compatible':'NOT verified')+'. '+(typeof j.diagnostic==='string'?j.diagnostic+' ':'')+'Other signed-in accounts still require isolation testing. Client records remain disabled.';
  }catch(e){out.textContent=e.message||'Permission check unavailable.';}finally{b.disabled=false;}
 });
 el('connections').addEventListener('click',async()=>{
