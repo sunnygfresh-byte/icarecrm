@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test sync/tests/controller.test.mjs authorization/tests/local.test.mjs authorization/tests/workflow.test.mjs",
+    "test": "node --test sync/tests/controller.test.mjs authorization/tests/local.test.mjs authorization/tests/workflow.test.mjs sync/tests/release-candidate.test.mjs",
     "build": "esbuild sync/main.mjs --bundle --format=esm --platform=browser --outfile=sync/bundle.js",
     "emulator": "firebase emulators:start --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore",
     "seed": "node sync/seed.mjs",
