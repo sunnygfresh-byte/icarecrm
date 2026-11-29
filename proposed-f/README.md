@@ -1,0 +1,15 @@
+# Proposed F — Revision 11 locked foundation
+
+Development candidate only. This directory is intentionally outside `public/`; it does not replace the existing app or its APIs. The comparison uses fictional data and is not a production CRM. Do not enter real client data. Do not deploy or connect production credentials.
+
+The exact coach and client HTML are reconstructed from ordered, hash-locked style blocks, portal shells and existing preview runtimes. Seven identical style blocks are shared. Role-specific styles stay separate rather than normalizing them. All six original fixtures are preserved in the local review bundle; if absent from GitHub, restore them with `python restore-fixtures.py /path/to/iCare_F_Coach_Client_Comparison_Rev11.html`. The full original reference SHA-256 is in the manifest. Then `python build.py` and open `dist/comparison.html`. The output is the original comparison UI, not a new visual design.
+
+The original working CRM remains at commit cc1ff1bab63ef319aba822617d7d19a40087b22e (Academy preview), with its earlier branches unchanged. No migration, billing, hosting configuration, or live data access is part of this stage.
+
+## Integration plan
+- Presentation: lock all style files and shells against the manifest; preserve cascade order, colors, typography, 8px layout, independent cards, motion, logos, and responsive states. Require explicit owner approval for any visual change.
+- Components: extract equivalent reusable DOM/render components from the existing preview runtime only after measuring each module. Preserve original markup and interactions. Shared styles are already extracted; component and runtime business-logic separation remains incomplete.
+- Modules: map dashboard, client workspace, programs/workouts, calendar, messages/tasks, progress, journey forms, notes/resources, backups, nutrition, photos and Academy to the existing CRM feature inventory. Where a production feature lacks a design reference, seek approval rather than invent a visual treatment.
+- Data: isolated per-client collections in a separate test project, ten fictional pilot accounts, no production reads/writes; manual provisioning; online-first with no persistent sensitive cache.
+- Services: reuse compatible existing auth, sync and upload interfaces only after an audit. Validate access server-side per role and client, test denial paths, private notes, account suspension, concurrency, consent and media privacy. Keep free tiers; do not enable billing. Cloudinary confidential media stays disabled pending verified privacy protections.
+- Acceptance: visual regression across both roles, light/dark, desktop/tablet/mobile and every module; functional parity and real isolated auth/sync tests; review all failures; owner approval before hosting release or data migration. Verify Cloudflare preview environment variables are isolated before allowing network access. The original branch is the rollback baseline; schema changes need independent backup/reconciliation before any real-data rollback.

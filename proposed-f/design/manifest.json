@@ -1,0 +1,69 @@
+{
+  "source": "iCare_F_Coach_Client_Comparison_Rev11.html",
+  "source_sha256": "862da82cf5754968df868538c19bfc5a4f2907bce175578bda2ab16323f746f4",
+  "roles": {
+    "client": {
+      "shell": "portals/client/shell.html",
+      "runtime": "portals/client/runtime.js",
+      "styles": [
+        "design/styles/base-2d66809697.html",
+        "design/styles/f-preferences-css-c78fec43a5.html",
+        "design/styles/f-raised-nav-logo-f2b44b5dc6.html",
+        "design/styles/f-rev3-e1e662e84f.html",
+        "design/styles/f-rev5-mobile-glass-c68e9685f4.html",
+        "design/styles/f-rev8-compact-dashboard-5faceeef97.html",
+        "design/styles/f-rev9-cd1ca85a0a.html",
+        "design/styles/f-rev10-mobile-header-6b41d8ec58.html",
+        "design/styles/f-rev11-invisible-header-ec43718044.html"
+      ],
+      "sha256": "92e1278e78352a38342b94f015b6d9d7534ed524f4d11f1755cded20f167974c"
+    },
+    "coach": {
+      "shell": "portals/coach/shell.html",
+      "runtime": "portals/coach/runtime.js",
+      "styles": [
+        "design/styles/base-2c4dbdb0b6.html",
+        "design/styles/f-preferences-css-c78fec43a5.html",
+        "design/styles/f-raised-nav-logo-f2b44b5dc6.html",
+        "design/styles/f-rev3-e1e662e84f.html",
+        "design/styles/f-coach-parity-7d06d1d567.html",
+        "design/styles/f-rev5-mobile-glass-c68e9685f4.html",
+        "design/styles/f-rev5-strict-coach-03cd33030e.html",
+        "design/styles/f-rev6-coach-contract-7b451cba52.html",
+        "design/styles/f-rev8-compact-dashboard-d0cddaf377.html",
+        "design/styles/f-rev9-cd1ca85a0a.html",
+        "design/styles/f-rev10-mobile-header-6b41d8ec58.html",
+        "design/styles/f-rev11-invisible-header-ec43718044.html"
+      ],
+      "sha256": "2145561c24dc8a053c1c075a5223c794479cfc1ab33124a7521cfb02e0ffe061"
+    }
+  },
+  "fixtures": {
+    "enhanced-logos": {
+      "path": "fixtures/enhanced-logos.json",
+      "sha256": "e925c0d68ea49f2bcf516e187eeae5230042906e6ab09fe353f6c2514b407c0a"
+    },
+    "official-logos": {
+      "path": "fixtures/official-logos.json",
+      "sha256": "08c5419adf267cc0ff4fd02c3301d658d29489d97947e265e7e59488cc5fd442"
+    },
+    "assets": {
+      "path": "fixtures/assets.json",
+      "sha256": "ce8fe30073d3e0dfb575e157fd87cf731d03ebf68e34c8cdd620320b2a1299e3"
+    },
+    "legacy": {
+      "path": "fixtures/legacy.json",
+      "sha256": "1dc4971c3c8cb835a57dd61c366d6ef908e634ec328e908bcb99a634e60a4fd8"
+    },
+    "baseline-app": {
+      "path": "fixtures/baseline-app.json",
+      "sha256": "87877a886a488bedc5312a27e0097567f859c0b8f81df2f88edaae7b1c29ed74"
+    },
+    "coach-legacy": {
+      "path": "fixtures/coach-legacy.json",
+      "sha256": "bd5ca03e72b452ebad46205b9dffe19ce51d01406c82d08538a62c03b132d061"
+    }
+  },
+  "comparison_shell_sha256": "5e94dcb223a454e205c21422517e62406b8c2e9c38a322c8abbe407ed9a58090",
+  "status": "visual prototype only, no live integration"
+}

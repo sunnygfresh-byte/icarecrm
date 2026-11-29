@@ -1,0 +1,21 @@
+<style id="f-rev9">
+/* Revision 9: shared mobile preference/header layout. */
+@media(max-width:767px){
+html body.proposal #main > .official-module-head.f-open-header {display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:8px!important;padding:8px 16px!important;min-height:0!important;align-items:center!important;}
+html body.proposal #main > .official-module-head.f-open-header > .official-home {grid-column:1;grid-row:1;justify-self:start;max-width:100%;}
+html body.proposal #main > .official-module-head.f-open-header > .back {grid-column:2;grid-row:1;justify-self:end;margin:0!important;}
+html body.proposal #main > .official-module-head.f-open-header > span {display:none!important;}
+html body.proposal #main > .official-module-head.f-open-header > .f-pref-controls {grid-column:1/-1;grid-row:2;justify-self:end;display:flex!important;gap:8px!important;margin:0!important;padding:0!important;min-height:0!important;width:auto!important;}
+html body.proposal #main > .head {display:flex!important;flex-wrap:wrap!important;gap:8px!important;align-items:center!important;justify-content:space-between!important;}
+html body.proposal #main > .head > .f-pref-controls {display:flex!important;gap:8px!important;margin:0!important;padding:8px!important;min-height:0!important;flex:0 0 auto!important;border:1px solid var(--edge)!important;border-radius:16px!important;background:var(--glass)!important;box-shadow:var(--shadow)!important;}
+html body.proposal #main > .head > .profile {display:none!important;}
+html body.proposal .f-pref-controls > button {width:48px!important;min-width:48px!important;height:48px!important;min-height:48px!important;padding:8px!important;border-radius:8px!important;background:transparent!important;box-shadow:none!important;border:1px solid transparent!important;color:var(--text)!important;}
+html body.proposal .f-pref-controls > button[aria-pressed=true] {background:var(--card)!important;border-color:var(--edge)!important;}
+html body.proposal .f-pref-controls > button svg {width:24px;height:24px;}
+html body.proposal #main > .head > .f-pref-controls > button {font-size:16px!important;}
+html body.proposal :is(.metric,.card,.person,.task) {min-height:0;}
+html body.proposal .card > .row {gap:8px!important;margin-bottom:8px!important;}
+html body.proposal .card > .row > h3 {margin:0!important;}
+html body.proposal .metric {padding:16px!important;}
+}
+</style>

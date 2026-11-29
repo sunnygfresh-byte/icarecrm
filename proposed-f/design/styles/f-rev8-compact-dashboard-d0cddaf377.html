@@ -1,0 +1,16 @@
+<style id="f-rev8-compact-dashboard">
+/* Revision 8: only requested Proposed F Home metrics. Keep card design and spacing tokens. */
+html body.proposal.coach.momentum-home #main .metrics > .metric.stat-polished{grid-template-rows:auto auto!important;align-content:start!important;align-items:start!important;gap:var(--space-1)!important;min-height:0!important;padding:var(--card-pad)!important;}
+html body.proposal.coach.momentum-home #main .metrics > .metric.stat-polished > strong{min-height:0!important;align-self:start!important;}
+html body.proposal.coach.momentum-home #main .metrics > .metric.stat-polished > .stat-bottom{align-self:start!important;gap:var(--space-1)!important;}
+html body.proposal.coach.momentum-home #main .metrics > .metric.stat-polished .stat-data{gap:var(--space-half)!important;}
+html body.proposal.coach.momentum-home #main .metrics > .metric.stat-polished{display:grid!important;}
+@media(min-width:801px){
+html body.proposal.coach.momentum-home #main .metrics > .metric.stat-polished > .stat-bottom{display:flex;align-items:center;justify-content:space-between;min-width:0;}
+html body.proposal.coach.momentum-home #main .metrics > .metric.stat-polished .stat-data{display:grid;min-width:0;justify-items:start;}
+html body.proposal.coach.momentum-home #main .metrics > .metric.stat-polished b{margin:0;}
+html body.proposal.coach.momentum-home #main .metrics > .metric.stat-polished .stat-visual{display:grid;place-items:center;flex:0 0 var(--space-6);width:var(--space-6);height:var(--space-6);border-radius:50%;background:color-mix(in srgb,var(--accent) 9%,transparent);}
+html body.proposal.coach.momentum-home #main .metrics > .metric.stat-polished .stat-visual svg{width:var(--space-3);height:var(--space-3);}
+}
+html body.proposal.coach.momentum-home #main .metrics{margin-bottom:var(--space-1)!important;gap:var(--space-2)!important;}
+</style>
