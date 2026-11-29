@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCoachRosterReader} from './coach-roster-read.mjs';
+import {encodeWorkspace} from '../../firebase-sync.mjs';
+const env={FIREBASE_PROJECT_ID:'icare-crm',CRM_COACH_UID:'coach-1'};
+const request=new Request('https://preview.example.test/roster');
+const client={id:'client-1',name:'Synthetic Client',program:'Strength',status:'Active',email:'private@example.test',profilePhoto:'private'};
+function fixture({clients=[client],revision='r1',endRevision=revision,chunkRevision=revision,denied=false,uid='coach-1',schemaVersion=1,notes='private'}={}) {
+  const data=encodeWorkspace({schemaVersion,clients,notes});
+  const manifest=r=>({fields:{format:{integerValue:'1'},revision:{stringValue:r},count:{integerValue:String(data.chunks.length)},byteLength:{integerValue:String(data.byteLength)}}});
+  let reads=0;const calls=[];
+  const reader=createCoachRosterReader({verify:async()=>{if(denied)throw Error('denied');return {project:'icare-crm',uid,token:'synthetic'};},fetcher:async(url,options)=>{
+    calls.push([url,options.method]);assert.equal(options.headers.Authorization,'Bearer synthetic');
+    const m=url.match(/\/chunks\/(\d+)$/);
+    if(m)return Response.json({fields:{revision:{stringValue:chunkRevision},payload:{bytesValue:Buffer.from(data.chunks[Number(m[1])]).toString('base64')}}});
+    return Response.json(manifest(reads++===0?revision:endRevision));
+  }});return {reader,calls};
+}
+test('reads actual format, returns only permitted roster fields, only GETs coach path',async()=>{const f=fixture();assert.deepEqual(await f.reader(request,env),[{id:client.id,name:client.name,program:client.program,status:client.status}]);assert.equal(f.calls.length,3);assert.ok(f.calls.every(([url,method])=>url.includes('/users/coach-1/crm/current')&&method==='GET'));});
+test('valid empty workspace never returns demo records',async()=>{assert.deepEqual(await fixture({clients:[]}).reader(request,env),[]);});
+test('denied authentication never reads Firestore',async()=>{const f=fixture({denied:true});await assert.rejects(f.reader(request,env));assert.equal(f.calls.length,0);});
+test('other UID never reads coach data',async()=>{const f=fixture({uid:'client-1'});await assert.rejects(f.reader(request,env));assert.equal(f.calls.length,0);});
+test('wrong project fails closed',async()=>{const f=fixture();await assert.rejects(f.reader(request,{...env,FIREBASE_PROJECT_ID:'other'}));assert.equal(f.calls.length,0);});
+test('non-GET rejected before reads',async()=>{const f=fixture();await assert.rejects(f.reader(new Request(request.url,{method:'POST'}),env));assert.equal(f.calls.length,0);});
+test('concurrent workspace change rejected',async()=>{await assert.rejects(fixture({endRevision:'r2'}).reader(request,env));});
+test('wrong chunk revision rejected',async()=>{await assert.rejects(fixture({chunkRevision:'r2'}).reader(request,env));});
+test('duplicate IDs rejected',async()=>{await assert.rejects(fixture({clients:[client,client]}).reader(request,env));});
+test('unsupported workspace version rejected',async()=>{await assert.rejects(fixture({schemaVersion:2}).reader(request,env));});
+test('multi-chunk workspace reconstructed without exposing other data',async()=>{const f=fixture({notes:'x'.repeat(400000)});assert.equal((await f.reader(request,env)).length,1);assert.equal(f.calls.length,4);});
