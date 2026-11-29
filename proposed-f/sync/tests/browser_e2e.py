@@ -6,7 +6,7 @@ import os
 import subprocess
 import time
 from urllib.request import urlopen
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import sync_playwright, expect, TimeoutError as PlaywrightTimeoutError
 
 BASE = "http://127.0.0.1:4174"
 if os.environ.get("FIREBASE_AUTH_EMULATOR_HOST") != "127.0.0.1:9099" or os.environ.get("FIRESTORE_EMULATOR_HOST") != "127.0.0.1:8080":
@@ -38,9 +38,24 @@ try:
             expect(page.locator("#identity")).to_contain_text(role, timeout=30000)
 
         def rows(page, kind, text):
-            page.wait_for_function(
-                """arg => {try {return (JSON.parse(document.querySelector('#rows').textContent)[arg.kind] || []).some(row => JSON.stringify(row).includes(arg.text));} catch {return false;}}""",
-                arg={"kind":kind,"text":text}, timeout=30000)
+            # Read rendered, server-confirmed rows through a locator; parse and
+            # poll in Python rather than evaluating JavaScript under strict CSP.
+            locator = page.locator("#rows")
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                remaining_ms = max(1, int((deadline - time.monotonic()) * 1000))
+                try:
+                    payload = json.loads(locator.inner_text(timeout=min(1000, remaining_ms)))
+                except (json.JSONDecodeError, PlaywrightTimeoutError):
+                    payload = None
+                channel = payload.get(kind, []) if isinstance(payload, dict) else []
+                if isinstance(channel, list) and any(
+                    isinstance(row, dict) and text in json.dumps(row, ensure_ascii=False)
+                    for row in channel
+                ):
+                    return
+                time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+            raise AssertionError(f"Timed out waiting for confirmed {kind} row containing {text!r}")
 
         def send(page, text):
             page.locator("#message [name=text]").fill(text)
