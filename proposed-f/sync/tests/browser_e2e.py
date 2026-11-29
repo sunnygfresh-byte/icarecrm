@@ -24,8 +24,8 @@ try:
         raise RuntimeError("Loopback harness unavailable")
 
     with sync_playwright() as p:
-        browser = p.chromium.launch()
-        contexts = [browser.new_context() for _ in range(3)]
+        browser = p.chromium.launch(headless=True, chromium_sandbox=True)
+        contexts = [browser.new_context(bypass_csp=False, service_workers='block') for _ in range(3)]
         for context in contexts:
             context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(("http://127.0.0.1:4174/", "http://127.0.0.1:9099/", "http://127.0.0.1:8080/")) else route.abort())
         coach, client_a, client_b = [context.new_page() for context in contexts]
