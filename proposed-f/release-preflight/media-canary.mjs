@@ -1,7 +1,7 @@
 // Explicit coach-authorized synthetic media canary. Never accepts a record or asset ID.
 import {cloudConfig} from '../../lib/config.mjs';
 import {signedDelivery} from '../../lib/pages-cloudinary.mjs';
-const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=';
+const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPYUlEMAAODAaD1kGCZAAAAAElFTkSuQmCC';
 const enc=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('');
 export async function mediaCanary(env,fetcher=fetch){
