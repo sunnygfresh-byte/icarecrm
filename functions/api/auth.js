@@ -53,12 +53,14 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
   const url = new URL(request.url);
   if (url.protocol !== 'https:' || url.pathname !== PATH) return deny('Not found.',404);
   if (!['GET','POST'].includes(request.method)) return deny('Unsupported operation.',405);
-  let cfg;
-  try { cfg = config(env); } catch { return deny('Preview Firebase configuration missing or mismatched. Check Preview environment variables.',503); }
-  if (request.method === 'POST') {
+  if(request.method==='POST'){
     if (request.headers.get('Origin') !== url.origin || !['same-origin',null].includes(request.headers.get('Sec-Fetch-Site'))) return deny('Same-origin requests only.',403);
-    // Claims are only used to reject stale/non-password tokens; existing server verifier establishes identity.
     if(request.headers.get('X-iCare-Action')==='signout')return sessionResponse({signedOut:true,databaseEnabled:false},200,clearCookie);
+  }
+  let cfg;
+  try { cfg = config(env); } catch { return sessionResponse({error:'Preview Firebase configuration missing or mismatched. Check Preview environment variables.'},503,clearCookie); }
+  if (request.method === 'POST') {
+    // Claims are only used to reject stale/non-password tokens; existing server verifier establishes identity.
     const token=request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/)?.[1];
     if (!token || token.length>3600 || !recentPasswordToken('Bearer '+token,now())) return deny('Fresh coach password sign-in required.',401);
     const verified = await verify(request,env);
@@ -77,8 +79,7 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
 <body><main><small>iCare Fitness · Preview authentication only</small><h1>Verify your coach account</h1><p>Use your existing Firebase coach login. No client data is loaded or changed.</p>
 <form id="login" ${active?'hidden':''}><label for="email">Coach email</label><input id="email" type="email" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button id="submit" type="submit">Verify coach sign-in</button></form>
 <p id="result" role="status" aria-live="polite">${active?'Coach identity verified. Database disabled.':'Waiting for sign-in.'}</p><div id="success" ${active?'':'hidden'}><p>Coach identity verified. Database remains disabled. The design preview contains fictional data only.</p><p><a href="/">Open unchanged Proposal F design preview</a></p><button id="again" type="button">Sign out of preview</button></div><small>Preview session expires within five minutes. No refresh token is retained. Signing out does not sign out your production CRM.</small></main>
-<script nonce="${nonce}">(() => {'use strict'; const key=${key}; const el=id=>document.getElementById(id),form=el('login'),status=el('result'),button=el('submit'); let timer;
-function reset(){clearTimeout(timer);form.reset();form.hidden=false;el('success').hidden=true;status.textContent='Waiting for sign-in.';button.disabled=false;}
+<script nonce="${nonce}">(() => {'use strict'; const key=${key}; const el=id=>document.getElementById(id),form=el('login'),status=el('result'),button=el('submit');
 el('again').addEventListener('click',async()=>{el('again').disabled=true;try{const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'signout'},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin'});if(!r.ok||!(await r.json()).signedOut)throw Error('Sign-out could not be confirmed.');location.replace('/api/auth');}catch(e){status.textContent=e.message;}finally{el('again').disabled=false;}});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 form.addEventListener('submit',async e=>{e.preventDefault();if(button.disabled)return;button.disabled=true;status.textContent='Verifying with Firebase…';let password=el('password').value;el('password').value='';let token=null;try{
 const auth=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:el('email').value.trim(),password,returnSecureToken:true}),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)});password='';
