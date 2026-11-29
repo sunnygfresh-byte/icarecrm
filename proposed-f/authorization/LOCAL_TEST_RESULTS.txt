@@ -1,0 +1,158 @@
+
+> test
+> node --test tests/local.test.mjs tests/workflow.test.mjs
+
+TAP version 13
+# Subtest: 22 permissions and exact approved standard preset
+ok 1 - 22 permissions and exact approved standard preset
+  ---
+  duration_ms: 1.256584
+  type: 'test'
+  ...
+# Subtest: deny foreign client
+ok 2 - deny foreign client
+  ---
+  duration_ms: 0.320286
+  type: 'test'
+  ...
+# Subtest: deny wrong reverse
+ok 3 - deny wrong reverse
+  ---
+  duration_ms: 0.136095
+  type: 'test'
+  ...
+# Subtest: deny unverified email
+ok 4 - deny unverified email
+  ---
+  duration_ms: 0.085487
+  type: 'test'
+  ...
+# Subtest: deny anonymous
+ok 5 - deny anonymous
+  ---
+  duration_ms: 0.08842
+  type: 'test'
+  ...
+# Subtest: deny suspended
+ok 6 - deny suspended
+  ---
+  duration_ms: 0.071694
+  type: 'test'
+  ...
+# Subtest: deny pending
+ok 7 - deny pending
+  ---
+  duration_ms: 0.11929
+  type: 'test'
+  ...
+# Subtest: deny read only
+ok 8 - deny read only
+  ---
+  duration_ms: 0.188487
+  type: 'test'
+  ...
+# Subtest: deny unknown permission
+ok 9 - deny unknown permission
+  ---
+  duration_ms: 0.263102
+  type: 'test'
+  ...
+# Subtest: deny injected privilege
+ok 10 - deny injected privilege
+  ---
+  duration_ms: 0.305873
+  type: 'test'
+  ...
+# Subtest: deny missing permission
+ok 11 - deny missing permission
+  ---
+  duration_ms: 0.170355
+  type: 'test'
+  ...
+# Subtest: own standard client logging allowed
+ok 12 - own standard client logging allowed
+  ---
+  duration_ms: 0.095919
+  type: 'test'
+  ...
+# Subtest: full preset never bypasses inactive account
+ok 13 - full preset never bypasses inactive account
+  ---
+  duration_ms: 1.214082
+  type: 'test'
+  ...
+# Subtest: duplicate account/index rejected
+ok 14 - duplicate account/index rejected
+  ---
+  duration_ms: 0.397093
+  type: 'test'
+  ...
+# Subtest: ten fictional account identities isolated
+ok 15 - ten fictional account identities isolated
+  ---
+  duration_ms: 0.267654
+  type: 'test'
+  ...
+# Subtest: session verified, logout clears and detaches
+ok 16 - session verified, logout clears and detaches
+  ---
+  duration_ms: 15.488805
+  type: 'test'
+  ...
+# Subtest: late response cannot reopen logged-out session
+ok 17 - late response cannot reopen logged-out session
+  ---
+  duration_ms: 11.466881
+  type: 'test'
+  ...
+# Subtest: listener failure clears sensitive session
+ok 18 - listener failure clears sensitive session
+  ---
+  duration_ms: 4.924436
+  type: 'test'
+  ...
+# Subtest: recovery review fail closed and never mutates
+ok 19 - recovery review fail closed and never mutates
+  ---
+  duration_ms: 0.319577
+  type: 'test'
+  ...
+# Subtest: own verified client scope only, no implicit admin or other account
+ok 20 - own verified client scope only, no implicit admin or other account
+  ---
+  duration_ms: 2.915554
+  type: 'test'
+  ...
+# Subtest: messages reject spoofed sender, ownership and excess text
+ok 21 - messages reject spoofed sender, ownership and excess text
+  ---
+  duration_ms: 1.399109
+  type: 'test'
+  ...
+# Subtest: check-in validates energy and exact shape
+ok 22 - check-in validates energy and exact shape
+  ---
+  duration_ms: 0.301689
+  type: 'test'
+  ...
+# Subtest: measurement rejects nonnumeric and out-of-range values
+ok 23 - measurement rejects nonnumeric and out-of-range values
+  ---
+  duration_ms: 0.541252
+  type: 'test'
+  ...
+# Subtest: review and communications shape fail closed
+ok 24 - review and communications shape fail closed
+  ---
+  duration_ms: 0.556199
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 109.712121

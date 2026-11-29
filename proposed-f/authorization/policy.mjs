@@ -1,0 +1,8 @@
+// Phase 4 development-only policy. Firestore rules, not this UI helper, enforce direct access.
+export const PERMISSIONS = ['viewProfile','editContact','viewCalendar','requestAppointment','viewPrograms','viewWorkouts','logTraining','completeWorkout','recordMeasurements','viewProgress','uploadPhotos','viewPhotos','uploadDocuments','viewResources','completeOnboarding','submitCheckins','viewCheckins','viewNutrition','logNutrition','viewSharedNotes','submitNotes','exportOwn'];
+const standard=[0,2,4,5,6,7,8,9,14,15,16],read=[0,2,4,5,9,11,13,16,17,19];
+export const preset=name=>Object.fromEntries(PERMISSIONS.map((p,i)=>[p,name==='Full Coaching Client'||name==='Standard Client'&&standard.includes(i)||name==='Read-Only Client'&&read.includes(i)]));
+export const idValid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
+export function validPermissions(p){return !!p&&Object.keys(p).length===22&&PERMISSIONS.every(k=>Object.hasOwn(p,k)&&typeof p[k]==='boolean');}
+export function authorized({identity,account,reverse,clientId,permission,permissions}){return !!identity?.emailVerified&&idValid(identity.uid)&&idValid(clientId)&&account?.uid===identity.uid&&account?.clientId===clientId&&account?.status==='active'&&reverse?.uid===identity.uid&&reverse?.clientId===clientId&&validPermissions(permissions)&&Object.hasOwn(permissions,permission)&&permissions[permission]===true;}
+export function checkProvision({uid,clientId,account,index,permissions}){if(!idValid(uid)||!idValid(clientId)||account||index||!validPermissions(permissions))throw Error('Invalid or duplicate account association');return {uid,clientId,status:'pending'};}

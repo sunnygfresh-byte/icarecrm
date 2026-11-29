@@ -1,0 +1,10 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {scope,message,checkin,measurement,review,communications} from '../workflow-model.mjs';
+import {preset} from '../policy.mjs';
+const client={role:'client',identity:{uid:'u1',emailVerified:true},clientId:'c1',permissions:preset('Standard Client')};
+const coach={role:'coach',identity:{uid:'demo-coach',emailVerified:true}};
+test('own verified client scope only, no implicit admin or other account',()=>{assert.equal(scope(client,'c1','submitCheckins'),'c1');for(const [s,target,perm] of [[client,'c2',null],[client,'c1','uploadPhotos'],[null,'c1',null],[{...client,role:'coach'},'c2',null],[{...client,identity:{uid:'u1',emailVerified:false}},'c1',null],[{...client,permissions:preset('Read-Only Client')},'c1','submitCheckins'],[client,'__proto__',null]])assert.throws(()=>scope(s,target,perm));assert.equal(scope(coach,'c2'),'c2');});
+test('messages reject spoofed sender, ownership and excess text',()=>{assert.deepEqual(message({text:' Hello '}),{text:'Hello'});for(const x of [{text:' '},{text:'x'.repeat(2001)},{text:'hi',senderRole:'coach'},{text:'hi',clientId:'c2'}])assert.throws(()=>message(x));});
+test('check-in validates energy and exact shape',()=>{assert.equal(checkin({energy:8,reflection:'Good',pain:''}).energy,8);for(const energy of [0,11,'8',NaN,Infinity])assert.throws(()=>checkin({energy,reflection:'',pain:''}));assert.throws(()=>checkin({energy:8,reflection:'',pain:'',reviewed:true}));});
+test('measurement rejects nonnumeric and out-of-range values',()=>{assert.equal(measurement({weightKg:77.2}).weightKg,77.2);for(const weightKg of [0,401,'77',NaN,Infinity])assert.throws(()=>measurement({weightKg}));});
+test('review and communications shape fail closed',()=>{assert.deepEqual(review({checkinId:'c1-check',response:'Great'}),{checkinId:'c1-check',response:'Great'});assert.throws(()=>review({checkinId:'../c2',response:'Great'}));assert.throws(()=>communications({read:false,send:true}));assert.throws(()=>communications({read:1,send:false}));assert.deepEqual(communications({read:false,send:false}),{read:false,send:false});});
