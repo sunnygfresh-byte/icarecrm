@@ -6,7 +6,7 @@ export async function probeCloudinary(env,fetcher=fetch){
   try{
     const response=await fetcher('https://api.cloudinary.com/v1_1/'+encodeURIComponent(cfg.cloud)+'/ping',{
       method:'GET',headers:{Authorization:'Basic '+btoa(cfg.key+':'+cfg.secret),Accept:'application/json'},
-      redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)
+      redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(15000)
     });
     if(!response.ok){await response.body?.cancel().catch(()=>{});return {cloudinaryConfigured:true,cloudinaryReachable:false};}
     const result=await response.json();
