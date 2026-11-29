@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: exact project config
+ok 1 - exact project config
+  ---
+  duration_ms: 2.384394
+  type: 'test'
+  ...
+# Subtest: other project rejected
+ok 2 - other project rejected
+  ---
+  duration_ms: 0.376646
+  type: 'test'
+  ...
+# Subtest: wrong app rejected
+ok 3 - wrong app rejected
+  ---
+  duration_ms: 0.170997
+  type: 'test'
+  ...
+# Subtest: valid legacy manifest
+ok 4 - valid legacy manifest
+  ---
+  duration_ms: 0.926462
+  type: 'test'
+  ...
+# Subtest: inconsistent chunk count rejected
+ok 5 - inconsistent chunk count rejected
+  ---
+  duration_ms: 0.195334
+  type: 'test'
+  ...
+# Subtest: client denial verified with no writes or chunk reads
+ok 6 - client denial verified with no writes or chunk reads
+  ---
+  duration_ms: 27.70671
+  type: 'test'
+  ...
+# Subtest: client isolation fails closed on 200
+ok 7 - client isolation fails closed on 200
+  ---
+  duration_ms: 0.776777
+  type: 'test'
+  ...
+# Subtest: client isolation fails closed on 401
+ok 8 - client isolation fails closed on 401
+  ---
+  duration_ms: 0.456016
+  type: 'test'
+  ...
+# Subtest: client isolation fails closed on 404
+ok 9 - client isolation fails closed on 404
+  ---
+  duration_ms: 0.670778
+  type: 'test'
+  ...
+# Subtest: client isolation fails closed on 500
+ok 10 - client isolation fails closed on 500
+  ---
+  duration_ms: 1.260786
+  type: 'test'
+  ...
+# Subtest: mismatched identity no Firestore call
+ok 11 - mismatched identity no Firestore call
+  ---
+  duration_ms: 0.557528
+  type: 'test'
+  ...
+# Subtest: unverified test identity rejected
+ok 12 - unverified test identity rejected
+  ---
+  duration_ms: 0.348074
+  type: 'test'
+  ...
+# Subtest: disabled test identity rejected
+ok 13 - disabled test identity rejected
+  ---
+  duration_ms: 0.241192
+  type: 'test'
+  ...
+# Subtest: real coach refused by default
+ok 14 - real coach refused by default
+  ---
+  duration_ms: 0.36553
+  type: 'test'
+  ...
+# Subtest: explicit coach read-only manifest opt-in
+ok 15 - explicit coach read-only manifest opt-in
+  ---
+  duration_ms: 1.094485
+  type: 'test'
+  ...
+# Subtest: client cannot use coach opt-in
+ok 16 - client cannot use coach opt-in
+  ---
+  duration_ms: 0.21313
+  type: 'test'
+  ...
+# Subtest: network error fails closed
+ok 17 - network error fails closed
+  ---
+  duration_ms: 0.266871
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 129.824547
