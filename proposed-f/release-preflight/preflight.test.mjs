@@ -17,3 +17,16 @@ test('real coach refused by default',async()=>{const m=mock();await assert.rejec
 test('explicit coach read-only manifest opt-in',async()=>{const m=mock(200,'coach');const r=await preflight({...args,testUid:'coach',allowCoachManifest:true},m.fetcher);assert.equal(r.manifestCompatible,true);assert.equal(m.calls[1].o.method,'GET');assert.equal(Object.hasOwn(r,'revision'),false);});
 test('client cannot use coach opt-in',async()=>{const m=mock();await assert.rejects(preflight({...args,allowCoachManifest:true},m.fetcher));assert.equal(m.calls.length,0);});
 test('network error fails closed',async()=>await assert.rejects(preflight(args,async()=>{throw Error('offline')})));
+
+import {verifyCoachManifest} from './coach-manifest-preview.mjs';
+const checkpointCases=[{"responses":[403,200],"data":{"fields":{"format":{"integerValue":"1"},"revision":{"stringValue":"synthetic"},"count":{"integerValue":"1"},"byteLength":{"integerValue":"100"}}},"expected":"passed","calls":2,"compatible":true},{"responses":[403,200],"data":{"fields":{}},"expected":"format-1","calls":2},{"responses":[403,200],"invalidJson":true,"expected":"unreadable","calls":2},{"responses":[403,403],"expected":"denied coach","calls":2},{"responses":[403,401],"expected":"rejected","calls":2},{"responses":[403,404],"expected":"manifest not found","calls":2},{"responses":[403,500],"expected":"unsuccessful","calls":2},{"responses":[200],"expected":"unexpectedly succeeded","calls":1},{"responses":[404],"expected":"access denial not verified","calls":1},{"responses":[500],"expected":"did not establish","calls":1},{"responses":[null],"expected":"Anonymous Firestore request failed","calls":1},{"responses":[403,null],"expected":"Authenticated Firestore request failed","calls":2}];
+for(const c of checkpointCases)test('checkpoint diagnostic: '+c.expected,async()=>{
+ let calls=0,reads=0;
+ const result=await verifyCoachManifest({uid:'coach',token:'aaa.bbb.ccc'},async(url,opts)=>{
+  assert.equal(opts.method,'GET');assert.match(url,/\/users\/coach\/crm\/current$/);assert.equal(url.includes('/chunks/'),false);
+  const i=calls++;assert.equal(opts.headers.Authorization,i===0?undefined:'Bearer aaa.bbb.ccc');
+  const status=c.responses[i];if(status===null)throw Error('mock outage');
+  return {status,ok:status>=200&&status<300,body:{cancel:async()=>{}},json:async()=>{reads++;if(c.invalidJson)throw Error('bad JSON');return c.data;}};
+ });
+ assert.ok(result.diagnostic.includes(c.expected));assert.equal(calls,c.calls);assert.equal(result.readyForRoster,false);assert.equal(result.coachManifestCompatible,!!c.compatible);assert.equal(reads,c.responses[0]===403&&c.responses[1]===200?1:0);
+});
