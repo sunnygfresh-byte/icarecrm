@@ -14,6 +14,13 @@ def add_js(html,name):
 def coach_app(x):
  old="id==='messages'&&coach?'notes':id==='training'&&coach?'academy':id"
  assert x.count(old)==1;return x.replace(old,"id==='training'&&coach?'programs':id")
+# V4 desktop-only client portrait adjustment; leave the locked R12 input unchanged.
+def client_desktop_portrait(html):
+ old='background-size:auto 100%;background-position:95% center;mask-image:'
+ new='background-size:auto 100%;background-position:calc(95% - 16px) center;mask-image:'
+ assert html.count(old)==1 and '@media(min-width:1200px){\nbody.proposal.client .hero.hybrid::before{' in html, 'Unexpected client portrait CSS'
+ return html.replace(old,new,1)
+s=replace_script(s,'app',client_desktop_portrait)
 s=replace_script(s,'coach-app',coach_app)
 s=replace_script(s,'coach-legacy',lambda x:add_js(x,'coach-bridge.js'))
 s=replace_script(s,'legacy',lambda x:{k:(add_js(v,'client-bridge.js') if k.startswith('client') else v) for k,v in x.items()})
