@@ -1,7 +1,10 @@
 {
   "version": 1,
   "include": [
-    "/api/*"
+    "/*"
   ],
-  "exclude": []
+  "exclude": [
+    "/proposal-f-assets/*",
+    "/preview-session.js"
+  ]
 }
