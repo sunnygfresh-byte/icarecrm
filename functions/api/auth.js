@@ -116,7 +116,7 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
 el('permissions').addEventListener('click',async()=>{
  const b=el('permissions'),out=el('permissionResult');b.disabled=true;out.textContent='Checking read-only workspace metadata…';
  try{const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'permission-check'},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',signal:AbortSignal.timeout(40000)});const j=await r.json();if(!r.ok)throw Error(j.error||'Permission check unavailable.');
- out.textContent='Anonymous access: '+(j.anonymousDenied===true?'denied':'NOT verified')+'. Coach workspace manifest: '+(j.coachManifestCompatible===true?'readable and compatible':'NOT verified')+'. Other signed-in accounts still require isolation testing. Client records remain disabled.';
+ out.textContent='Anonymous access: '+(j.anonymousDenied===true?'denied':'NOT verified')+'. Coach workspace manifest: '+(j.coachManifestCompatible===true?'readable and compatible':'NOT verified')+'. '+(typeof j.diagnostic==='string'?j.diagnostic+' ':'')+'Other signed-in accounts still require isolation testing. Client records remain disabled.';
  }catch(e){out.textContent=e.message||'Permission check unavailable.';}finally{b.disabled=false;}
 });
 el('connections').addEventListener('click',async()=>{
@@ -162,7 +162,7 @@ const auth=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signI
 if(!auth.ok)throw Error('Sign-in was not accepted. Check your credentials or Firebase sign-in configuration.');
 let response=await auth.json();token=response.idToken;response=null;if(typeof token!=='string')throw Error('Additional sign-in verification may be required. No session was opened.');
 const check=await fetch('/api/auth',{method:'POST',headers:{Authorization:'Bearer '+token},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',signal:AbortSignal.timeout(20000)});token=null;const data=await check.json();if(!check.ok||data.verified!==true||data.databaseEnabled!==false)throw Error(data.error||'Coach permission verification failed.');
-form.reset();status.textContent='Coach identity verified. Opening Proposal F…';location.replace('/');
+form.reset();status.textContent='Coach identity verified. Opening release checks…';location.replace('/api/auth');
 }catch(e){status.textContent=e.message||'Verification unavailable.';}finally{password='';token=null;button.disabled=false;}});})();</script></body></html>`;
   return new Response(html,{headers:{...(!active?{'Set-Cookie':clearCookie}:{}),'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self' https://identitytoolkit.googleapis.com; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}});
 }
