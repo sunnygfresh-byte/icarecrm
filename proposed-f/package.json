@@ -1,0 +1,22 @@
+{
+  "name": "icare-v4-emulator-sync",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test sync/tests/controller.test.mjs authorization/tests/local.test.mjs authorization/tests/workflow.test.mjs",
+    "build": "esbuild sync/main.mjs --bundle --format=esm --platform=browser --outfile=sync/bundle.js",
+    "emulator": "firebase emulators:start --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore",
+    "seed": "node sync/seed.mjs",
+    "serve": "node sync/serve.mjs",
+    "test:rules": "firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only firestore 'node --test authorization/tests/rules.test.mjs'"
+  },
+  "dependencies": {
+    "firebase": "^12.0.0",
+    "firebase-admin": "^13.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "firebase-tools": "^14.0.0",
+    "@firebase/rules-unit-testing": "^5.0.0"
+  }
+}

@@ -1,0 +1,248 @@
+
+> test
+> node --test sync/tests/controller.test.mjs authorization/tests/local.test.mjs authorization/tests/workflow.test.mjs
+
+TAP version 13
+# Subtest: 22 permissions and exact approved standard preset
+ok 1 - 22 permissions and exact approved standard preset
+  ---
+  duration_ms: 0.994124
+  type: 'test'
+  ...
+# Subtest: deny foreign client
+ok 2 - deny foreign client
+  ---
+  duration_ms: 0.304888
+  type: 'test'
+  ...
+# Subtest: deny wrong reverse
+ok 3 - deny wrong reverse
+  ---
+  duration_ms: 0.110476
+  type: 'test'
+  ...
+# Subtest: deny unverified email
+ok 4 - deny unverified email
+  ---
+  duration_ms: 0.070806
+  type: 'test'
+  ...
+# Subtest: deny anonymous
+ok 5 - deny anonymous
+  ---
+  duration_ms: 0.075794
+  type: 'test'
+  ...
+# Subtest: deny suspended
+ok 6 - deny suspended
+  ---
+  duration_ms: 0.069645
+  type: 'test'
+  ...
+# Subtest: deny pending
+ok 7 - deny pending
+  ---
+  duration_ms: 0.10609
+  type: 'test'
+  ...
+# Subtest: deny read only
+ok 8 - deny read only
+  ---
+  duration_ms: 0.114593
+  type: 'test'
+  ...
+# Subtest: deny unknown permission
+ok 9 - deny unknown permission
+  ---
+  duration_ms: 0.336225
+  type: 'test'
+  ...
+# Subtest: deny injected privilege
+ok 10 - deny injected privilege
+  ---
+  duration_ms: 0.308353
+  type: 'test'
+  ...
+# Subtest: deny missing permission
+ok 11 - deny missing permission
+  ---
+  duration_ms: 0.118928
+  type: 'test'
+  ...
+# Subtest: own standard client logging allowed
+ok 12 - own standard client logging allowed
+  ---
+  duration_ms: 0.080151
+  type: 'test'
+  ...
+# Subtest: full preset never bypasses inactive account
+ok 13 - full preset never bypasses inactive account
+  ---
+  duration_ms: 1.110739
+  type: 'test'
+  ...
+# Subtest: duplicate account/index rejected
+ok 14 - duplicate account/index rejected
+  ---
+  duration_ms: 0.277528
+  type: 'test'
+  ...
+# Subtest: ten fictional account identities isolated
+ok 15 - ten fictional account identities isolated
+  ---
+  duration_ms: 0.489366
+  type: 'test'
+  ...
+# Subtest: session verified, logout clears and detaches
+ok 16 - session verified, logout clears and detaches
+  ---
+  duration_ms: 20.911054
+  type: 'test'
+  ...
+# Subtest: late response cannot reopen logged-out session
+ok 17 - late response cannot reopen logged-out session
+  ---
+  duration_ms: 11.264063
+  type: 'test'
+  ...
+# Subtest: listener failure clears sensitive session
+ok 18 - listener failure clears sensitive session
+  ---
+  duration_ms: 5.194769
+  type: 'test'
+  ...
+# Subtest: recovery review fail closed and never mutates
+ok 19 - recovery review fail closed and never mutates
+  ---
+  duration_ms: 0.310527
+  type: 'test'
+  ...
+# Subtest: own verified client scope only, no implicit admin or other account
+ok 20 - own verified client scope only, no implicit admin or other account
+  ---
+  duration_ms: 3.480302
+  type: 'test'
+  ...
+# Subtest: messages reject spoofed sender, ownership and excess text
+ok 21 - messages reject spoofed sender, ownership and excess text
+  ---
+  duration_ms: 1.070459
+  type: 'test'
+  ...
+# Subtest: check-in validates energy and exact shape
+ok 22 - check-in validates energy and exact shape
+  ---
+  duration_ms: 0.31923
+  type: 'test'
+  ...
+# Subtest: measurement rejects nonnumeric and out-of-range values
+ok 23 - measurement rejects nonnumeric and out-of-range values
+  ---
+  duration_ms: 0.244147
+  type: 'test'
+  ...
+# Subtest: review and communications shape fail closed
+ok 24 - review and communications shape fail closed
+  ---
+  duration_ms: 0.524538
+  type: 'test'
+  ...
+# Subtest: verified client receives only own permitted streams
+ok 25 - verified client receives only own permitted streams
+  ---
+  duration_ms: 12.656265
+  type: 'test'
+  ...
+# Subtest: unverified identity denied
+ok 26 - unverified identity denied
+  ---
+  duration_ms: 0.537678
+  type: 'test'
+  ...
+# Subtest: reverse association mismatch denied
+ok 27 - reverse association mismatch denied
+  ---
+  duration_ms: 0.443677
+  type: 'test'
+  ...
+# Subtest: default-deny communication and read-only writes
+ok 28 - default-deny communication and read-only writes
+  ---
+  duration_ms: 0.455615
+  type: 'test'
+  ...
+# Subtest: server snapshots only, offline clears visible rows, pending writes not displayed
+ok 29 - server snapshots only, offline clears visible rows, pending writes not displayed
+  ---
+  duration_ms: 1.061866
+  type: 'test'
+  ...
+# Subtest: logout clears data and rejects late listeners
+ok 30 - logout clears data and rejects late listeners
+  ---
+  duration_ms: 1.674908
+  type: 'test'
+  ...
+# Subtest: revoking communications clears and re-verifies
+ok 31 - revoking communications clears and re-verifies
+  ---
+  duration_ms: 1.130469
+  type: 'test'
+  ...
+# Subtest: listener rejection fails closed
+ok 32 - listener rejection fails closed
+  ---
+  duration_ms: 2.073898
+  type: 'test'
+  ...
+# Subtest: coach target switch ignores late prior-client snapshots
+ok 33 - coach target switch ignores late prior-client snapshots
+  ---
+  duration_ms: 1.109898
+  type: 'test'
+  ...
+# Subtest: coach same-target reselect ignores earlier stream
+ok 34 - coach same-target reselect ignores earlier stream
+  ---
+  duration_ms: 0.859992
+  type: 'test'
+  ...
+# Subtest: coach cannot submit client check-in, client cannot review
+ok 35 - coach cannot submit client check-in, client cannot review
+  ---
+  duration_ms: 1.126654
+  type: 'test'
+  ...
+# Subtest: late identity verification after logout cannot reopen session
+ok 36 - late identity verification after logout cannot reopen session
+  ---
+  duration_ms: 0.519711
+  type: 'test'
+  ...
+# Subtest: write acknowledgement after target switch is rejected
+ok 37 - write acknowledgement after target switch is rejected
+  ---
+  duration_ms: 0.63871
+  type: 'test'
+  ...
+# Subtest: two verified sessions exchange server-confirmed changes via shared simulated transport
+ok 38 - two verified sessions exchange server-confirmed changes via shared simulated transport
+  ---
+  duration_ms: 0.65198
+  type: 'test'
+  ...
+# Subtest: write rejection never becomes a confirmed row
+ok 39 - write rejection never becomes a confirmed row
+  ---
+  duration_ms: 1.807427
+  type: 'test'
+  ...
+1..39
+# tests 39
+# suites 0
+# pass 39
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 145.021781
