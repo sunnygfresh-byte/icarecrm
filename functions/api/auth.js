@@ -4,6 +4,7 @@ import { verifySession } from './session.js';
 import { verifyCoachManifest } from '../../proposed-f/release-preflight/coach-manifest-preview.mjs';
 import { probeCloudinary } from '../../proposed-f/release-preflight/cloudinary-probe.mjs';
 import { encryptedWorkspaceBackup } from '../../proposed-f/release-preflight/encrypted-backup.mjs';
+import { mediaCanary } from '../../proposed-f/release-preflight/media-canary.mjs';
 
 const PROJECT = 'icare-crm';
 const APP = '1:810573682570:web:501c06f852f0ff91291a73';
@@ -52,7 +53,7 @@ function recentPasswordToken(header, now) {
       claims.auth_time <= now+60 && claims.firebase?.sign_in_provider === 'password';
   } catch { return false; }
 }
-export async function handleAuth(request, env, {verify=verifySession, now=()=>Date.now()/1000, manifestCheck=verifyCoachManifest, cloudCheck=probeCloudinary, backup=encryptedWorkspaceBackup}={}) {
+export async function handleAuth(request, env, {verify=verifySession, now=()=>Date.now()/1000, manifestCheck=verifyCoachManifest, cloudCheck=probeCloudinary, backup=encryptedWorkspaceBackup, canary=mediaCanary}={}) {
   const url = new URL(request.url);
   if (url.protocol !== 'https:' || url.pathname !== PATH) return deny('Not found.',404);
   if (!['GET','POST'].includes(request.method)) return deny('Unsupported operation.',405);
@@ -73,6 +74,10 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
         const sealed=await backup({project:cfg.projectId,uid:env.CRM_COACH_UID,token:cookieToken(request)},key);
         return json(sealed);
       }catch{return deny('Backup could not be verified. No records were modified.',503);}
+    }
+    if(request.headers.get('X-iCare-Action')==='media-canary'){
+      if(!await checkPreviewSession(request,env,{verify,now}))return deny('Fresh coach sign-in required for media verification.',401);
+      try{return json(await canary(env));}catch{return deny('Synthetic media verification unavailable.',503);}
     }
     if(request.headers.get('X-iCare-Action')==='connection-check'){
       if(!await checkPreviewSession(request,env,{verify,now}))return deny('Sign in again to verify service connectivity.',401);
@@ -106,7 +111,7 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
 <style nonce="${nonce}">*{box-sizing:border-box}body{margin:0;padding:24px;font:16px/1.5 system-ui,sans-serif;color:#29211e;background:#f0e3d9;min-height:100vh;display:grid;place-items:center}main{max-width:480px;width:100%;padding:24px;border:1px solid #b9a29a;border-radius:16px;background:#fff}h1{font-size:24px;margin:8px 0}p{margin:8px 0 16px}label{display:block;margin:16px 0 8px}input,button{font:inherit;width:100%;min-height:48px;padding:8px 16px;border:1px solid #8a7470;border-radius:8px}button{margin-top:16px;background:#603e40;color:#fff;cursor:pointer}button:disabled{opacity:.65}a{color:#603e40}small{color:#5d514d}#result{min-height:48px} [hidden]{display:none!important}</style></head>
 <body><main><small>iCare Fitness · Preview authentication only</small><h1>Verify your coach account</h1><p>Use your existing Firebase coach login. No client data is loaded or changed.</p>
 <form id="login" ${active?'hidden':''}><label for="email">Coach email</label><input id="email" type="email" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button id="submit" type="submit">Verify coach sign-in</button></form>
-<p id="result" role="status" aria-live="polite">${active?'Coach identity verified. Database disabled.':'Waiting for sign-in.'}</p><div id="success" ${active?'':'hidden'}><p>Coach identity verified. Database remains disabled. The design preview contains fictional data only.</p><p><a href="/">Open unchanged Proposal F design preview</a></p><button id="permissions" type="button">Check Firebase workspace permissions</button><p id="permissionResult" role="status" aria-live="polite"></p><button id="connections" type="button">Check Firebase and Cloudinary connections</button><p id="connectionResult" role="status" aria-live="polite"></p><section aria-label="Encrypted backup"><h2>Secure workspace backup</h2><p>Read-only committed Firebase records and embedded files. No restore or overwrite. Separately stored media and unsynchronized device changes are not included. Choose a unique backup passphrase of at least 16 characters; keep it separately in your password manager.</p><label for="backupPass">Backup passphrase</label><input id="backupPass" type="password" autocomplete="new-password" minlength="16" maxlength="1024"><label for="backupConfirm">Repeat backup passphrase</label><input id="backupConfirm" type="password" autocomplete="new-password" minlength="16" maxlength="1024"><button id="backupCreate" type="button">Create encrypted backup</button><label for="backupFile">Verify saved encrypted backup (select file)</label><input id="backupFile" type="file" accept=".icarebackup,application/json"><button id="backupVerify" type="button">Verify saved backup</button><p id="backupResult" role="status" aria-live="polite"></p></section><button id="again" type="button">Sign out of preview</button></div><small>Preview session expires within five minutes. No refresh token is retained. Signing out does not sign out your production CRM.</small></main>
+<p id="result" role="status" aria-live="polite">${active?'Coach identity verified. Database disabled.':'Waiting for sign-in.'}</p><div id="success" ${active?'':'hidden'}><p>Coach identity verified. Database remains disabled. The design preview contains fictional data only.</p><p><a href="/">Open unchanged Proposal F design preview</a></p><button id="permissions" type="button">Check Firebase workspace permissions</button><p id="permissionResult" role="status" aria-live="polite"></p><button id="connections" type="button">Check Firebase and Cloudinary connections</button><p id="connectionResult" role="status" aria-live="polite"></p><button id="mediaCanary" type="button">Verify isolated Cloudinary test image</button><p>Creates and removes one new synthetic image. Existing assets remain untouched.</p><p id="mediaResult" role="status" aria-live="polite"></p><section aria-label="Encrypted backup"><h2>Secure workspace backup</h2><p>Read-only committed Firebase records and embedded files. No restore or overwrite. Separately stored media and unsynchronized device changes are not included. Choose a unique backup passphrase of at least 16 characters; keep it separately in your password manager.</p><label for="backupPass">Backup passphrase</label><input id="backupPass" type="password" autocomplete="new-password" minlength="16" maxlength="1024"><label for="backupConfirm">Repeat backup passphrase</label><input id="backupConfirm" type="password" autocomplete="new-password" minlength="16" maxlength="1024"><button id="backupCreate" type="button">Create encrypted backup</button><label for="backupFile">Verify saved encrypted backup (select file)</label><input id="backupFile" type="file" accept=".icarebackup,application/json"><button id="backupVerify" type="button">Verify saved backup</button><p id="backupResult" role="status" aria-live="polite"></p></section><button id="again" type="button">Sign out of preview</button></div><small>Preview session expires within five minutes. No refresh token is retained. Signing out does not sign out your production CRM.</small></main>
 <script nonce="${nonce}">(() => {'use strict'; const key=${key}; const el=id=>document.getElementById(id),form=el('login'),status=el('result'),button=el('submit');
 el('permissions').addEventListener('click',async()=>{
  const b=el('permissions'),out=el('permissionResult');b.disabled=true;out.textContent='Checking read-only workspace metadata…';
@@ -119,6 +124,12 @@ el('connections').addEventListener('click',async()=>{
  try{const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'connection-check'},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',signal:AbortSignal.timeout(40000)});const j=await r.json();if(!r.ok)throw Error(j.error||'Connection check unavailable.');
  out.textContent='Firebase identity: '+(j.firebaseIdentityVerified===true?'verified':'NOT verified')+'. Cloudinary configuration: '+(j.cloudinaryConfigured===true?'present':'missing')+'. Cloudinary authenticated ping: '+(j.cloudinaryReachable===true?'passed':'NOT verified')+'. No client records or media were accessed.';
  }catch(e){out.textContent=e.message||'Connectivity check unavailable.';}finally{b.disabled=false;}
+});
+el('mediaCanary').addEventListener('click',async()=>{
+ const b=el('mediaCanary'),out=el('mediaResult');b.disabled=true;out.textContent='Checking isolated test image…';
+ try{const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'media-canary'},credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(90000)});const j=await r.json();if(!r.ok)throw Error(j.error||'Media verification unavailable.');
+ out.textContent='Authenticated upload: '+(j.uploaded?'passed':'NOT verified')+'. Anonymous denial: '+(j.anonymousDenied?'passed':'NOT verified')+'. Exact retrieval: '+(j.retrieved?'passed':'NOT verified')+'. Test asset cleanup: '+(j.removed?'passed':'NOT verified')+(j.cleanupUncertain?'. Cleanup may be required for synthetic asset '+j.canaryId:'')+'.';
+ }catch(e){out.textContent=e.message||'Media verification unavailable.';}finally{b.disabled=false;}
 });
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
 const b64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);};
