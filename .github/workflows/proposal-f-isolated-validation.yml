@@ -54,18 +54,50 @@ jobs:
           /opt/google/chrome/chrome --version
           test "$(id -u)" -ne 0
           python - <<'PY'
-          import re
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
               browser = p.chromium.launch(channel='chrome', headless=True, chromium_sandbox=True)
               try:
                   page = browser.new_page(bypass_csp=False)
                   page.goto('chrome://sandbox')
-                  page.wait_for_function("document.body.innerText.includes('Seccomp-BPF sandbox')")
+                  page.wait_for_function("document.body.innerText.toLowerCase().includes('adequately sandboxed.')")
                   report = page.locator('body').inner_text()
                   print(report)
-                  assert re.search(r'(Namespace Sandbox|SUID sandbox)\s+Yes', report, re.I), 'No active namespace or SUID sandbox'
-                  assert re.search(r'Seccomp-BPF sandbox\s+Yes', report, re.I), 'Seccomp sandbox not active'
+                  rows = page.locator('tr').evaluate_all("""elements => elements.map(row =>
+                      Array.from(row.cells, cell => cell.innerText.trim()))""")
+                  def verify_status(rows, report):
+                      status = {}
+                      for row in rows:
+                          if len(row) == 2:
+                              key, value = (' '.join(part.split()).casefold() for part in row)
+                              if key in status:
+                                  raise ValueError('Duplicate sandbox status: ' + key)
+                              status[key] = value
+                      # Modern Chrome uses one Layer 1 row. Only use the older labels
+                      # if the modern row is absent; an explicit None must fail.
+                      if 'layer 1 sandbox' in status:
+                          layer1 = status['layer 1 sandbox'] in ('namespace', 'suid')
+                      else:
+                          layer1 = any(status.get(key) == 'yes' for key in
+                                       ('namespace sandbox', 'suid sandbox'))
+                      overall = {line.strip().casefold() for line in report.splitlines()}
+                      return (layer1 and status.get('seccomp-bpf sandbox') == 'yes'
+                              and 'you are adequately sandboxed.' in overall
+                              and 'you are not adequately sandboxed.' not in overall)
+                  # Test the parser against both report formats and unsafe negative cases.
+                  good = 'You are adequately sandboxed.'
+                  seccomp = [['Seccomp-BPF sandbox', 'Yes']]
+                  assert verify_status([['Layer 1 Sandbox', 'Namespace']] + seccomp, good)
+                  assert verify_status([['Layer 1 Sandbox', 'SUID']] + seccomp, good)
+                  assert verify_status([['Namespace Sandbox', 'Yes']] + seccomp, good)
+                  assert verify_status([['SUID Sandbox', 'Yes']] + seccomp, good)
+                  assert not verify_status([['Layer 1 Sandbox', 'None'], ['SUID Sandbox', 'Yes']] + seccomp, good)
+                  assert not verify_status([['Layer 1 Sandbox', 'Namespace'], ['Seccomp-BPF sandbox', 'No']], good)
+                  assert not verify_status([['Layer 1 Sandbox', 'Namespace'], ['Seccomp-BPF sandbox supports TSYNC', 'Yes']], good)
+                  assert not verify_status([['Layer 1 Sandbox', 'Namespace']] + seccomp, 'You are NOT adequately sandboxed.')
+                  assert not verify_status([['Layer 1 Sandbox', 'Namespace']] + seccomp, '')
+                  assert verify_status(rows, report), 'Chrome sandbox status missing or inadequate'
+                  print('PASS: Chrome sandbox verified; all nine parser regression cases passed.')
               finally:
                   browser.close()
           PY
