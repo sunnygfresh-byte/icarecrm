@@ -1,8 +1,8 @@
 // Isolated V4 candidate: validation is defense in depth, not an authorization boundary.
 import {idValid,validPermissions} from './policy.mjs';
-export function scope(session, target, permission){
+export function scope(session, target, permission, coachUid='demo-coach'){
  if(!session?.identity?.emailVerified||!idValid(session.identity.uid)||!idValid(target))throw Error('Access denied');
- if(session.role==='coach'&&session.identity.uid==='demo-coach')return target;
+ if(session.role==='coach'&&session.identity.uid===coachUid&&idValid(coachUid))return target;
  if(session.role!=='client'||session.clientId!==target||!validPermissions(session.permissions)||(permission&&session.permissions[permission]!==true))throw Error('Access denied');
  return target;
 }
