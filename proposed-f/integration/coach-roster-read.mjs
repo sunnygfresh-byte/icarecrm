@@ -1,0 +1,49 @@
+// Staged only: not a Pages route, not imported by the approved preview.
+import { authorize } from '../../lib/pages-cloudinary.mjs';
+import { readManifest, decodeWorkspace } from '../../firebase-sync.mjs';
+const project = 'icare-crm';
+const safeId = /^[A-Za-z0-9_-]{1,128}$/;
+const statuses = new Set(['Lead','Onboarding','Active','Paused','Completed']);
+const denied = new Set(['__proto__','constructor','prototype']);
+function invalid() { throw Error('Existing CRM workspace is unavailable or incompatible.'); }
+function manifest(doc) {
+  const f = doc?.fields;
+  const integer = v => typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : NaN;
+  return readManifest({format:integer(f?.format?.integerValue), revision:f?.revision?.stringValue,
+    count:integer(f?.count?.integerValue), byteLength:integer(f?.byteLength?.integerValue)});
+}
+function roster(state) {
+  if (state?.schemaVersion !== 1 || !Array.isArray(state.clients)) invalid();
+  const ids = new Set();
+  return state.clients.map(c => {
+    if (!c || typeof c.id !== 'string' || c.id.length > 100 || !safeId.test(c.id) || denied.has(c.id) || ids.has(c.id) ||
+        typeof c.name !== 'string' || !c.name.trim() || typeof c.program !== 'string' || !statuses.has(c.status)) invalid();
+    ids.add(c.id);
+    return {id:c.id, name:c.name, program:c.program, status:c.status};
+  });
+}
+export function createCoachRosterReader({verify = authorize, fetcher = fetch} = {}) {
+  return async function readCoachRoster(request, env) {
+    if (request.method !== 'GET' || env.FIREBASE_PROJECT_ID !== project) invalid();
+    const session = await verify(request, env, fetcher);
+    if (session?.project !== project || !safeId.test(session.uid || '') || session.uid !== env.CRM_COACH_UID ||
+        typeof session.token !== 'string' || !session.token) invalid();
+    const base = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/users/${encodeURIComponent(session.uid)}/crm/current`;
+    async function get(suffix = '') {
+      const r = await fetcher(base + suffix, {method:'GET', headers:{Authorization:`Bearer ${session.token}`},
+        redirect:'error', cache:'no-store', signal:AbortSignal.timeout(15000)});
+      if (!r.ok) invalid();
+      return r.json();
+    }
+    const m = manifest(await get());
+    const chunks = await Promise.all(Array.from({length:m.count}, async (_, i) => {
+      const f = (await get(`/chunks/${i}`))?.fields;
+      if (f?.revision?.stringValue !== m.revision || typeof f?.payload?.bytesValue !== 'string' || f.payload.bytesValue.length > 524288) invalid();
+      return Uint8Array.from(atob(f.payload.bytesValue), c => c.charCodeAt(0));
+    }));
+    const end = manifest(await get());
+    if (end.revision !== m.revision || end.count !== m.count || end.byteLength !== m.byteLength) invalid();
+    return roster(decodeWorkspace(chunks,m));
+  };
+}
+export const readCoachRoster = createCoachRosterReader();
