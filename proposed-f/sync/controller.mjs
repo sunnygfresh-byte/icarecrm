@@ -1,8 +1,9 @@
-// Framework-independent, fail-closed controller. Only the emulator adapter may supply data.
+// Framework-independent fail-closed controller; identity and scope come from the configured adapter.
 import {idValid,validPermissions} from '../authorization/policy.mjs';
 import {scope} from '../authorization/workflow-model.mjs';
 const channels={messages:null,checkins:'viewCheckins',checkinReviews:'viewCheckins',measurements:'viewProgress',profile:'viewProfile',contact:'viewProfile',programs:'viewPrograms',workouts:'viewWorkouts',calendar:'viewCalendar',trainingLogs:['logTraining','viewProgress']};
 export function createSyncController({adapter,render,status=()=>{}}){
+ const coachUid=adapter.coachUid??'demo-coach';if(!idValid(coachUid))throw Error('Invalid configured coach identity');
  let epoch=0,session=null,target=null,rows={},stops=[],authStop=()=>{},closed=false,comm=null,streamStops=[],streamEpoch=0;
  const safeStop=f=>{try{f()}catch{}};
  function stopStreams(){streamEpoch++;streamStops.splice(0).forEach(safeStop);rows={};}
@@ -17,7 +18,7 @@ export function createSyncController({adapter,render,status=()=>{}}){
    if(active())streamStops.push(stop);else safeStop(stop);
   }publish();
  }
- async function selectClient(cid){const s=session;if(!s||s.role!=='coach'||!idValid(cid))throw Error('Access denied');scope(s,cid);const e=epoch,uid=s.identity.uid;
+ async function selectClient(cid){const s=session;if(!s||s.role!=='coach'||!idValid(cid))throw Error('Access denied');scope(s,cid,undefined,coachUid);const e=epoch,uid=s.identity.uid;
   // Target change invalidates all earlier callbacks, including same-target reselects.
   target=cid;comm=null;stopStreams();publish();
   if(s.role==='coach'){subscribe(e,uid,cid);return;}
@@ -25,7 +26,7 @@ export function createSyncController({adapter,render,status=()=>{}}){
  }
  async function authenticate(user){clear();if(!user||closed){status('Signed out');return;}const e=epoch,uid=user.uid;status('Verifying account…');
   try{const identity=await adapter.verify(user);if(!current(e,uid))return;if(!identity?.emailVerified||identity.uid!==uid||!idValid(uid))throw Error('Identity');
-   if(uid==='demo-coach'){session=Object.freeze({role:'coach',identity:Object.freeze({...identity})});status('Coach verified — select a demo client');publish();return;}
+   if(uid===coachUid){session=Object.freeze({role:'coach',identity:Object.freeze({...identity})});status('Coach verified — select a client');publish();return;}
    const a=await adapter.accountFromServer(uid);if(!current(e,uid))return;if(a?.uid!==uid||a.status!=='active'||!idValid(a.clientId))throw Error('Account');const cid=a.clientId;
    const r=await adapter.reverseFromServer(cid);if(!current(e,uid))return;if(r?.uid!==uid||r.clientId!==cid)throw Error('Association');
    const p=await adapter.permissionsFromServer(cid);if(!current(e,uid))return;if(!validPermissions(p))throw Error('Permissions');
@@ -37,7 +38,7 @@ export function createSyncController({adapter,render,status=()=>{}}){
   }catch{fail(e,uid)}
  }
  async function write(kind,input){const s=session,cid=target,e=epoch,se=streamEpoch;if(!s||!cid||!current(e,s.identity.uid))throw Error('Access denied');
-  const permissions={send:null,submitCheckin:'submitCheckins',recordWeight:'recordMeasurements',reviewCheckin:null,setMessaging:null,editContact:'editContact',logTraining:'logTraining'};if(!Object.hasOwn(permissions,kind))throw Error('Unknown action');scope(s,cid,permissions[kind]);
+  const permissions={send:null,submitCheckin:'submitCheckins',recordWeight:'recordMeasurements',reviewCheckin:null,setMessaging:null,editContact:'editContact',logTraining:'logTraining'};if(!Object.hasOwn(permissions,kind))throw Error('Unknown action');scope(s,cid,permissions[kind],coachUid);
   if(s.role==='client'&&((kind==='send'&&!(comm?.read&&comm?.send))||['reviewCheckin','setMessaging'].includes(kind)))throw Error('Access denied');if(s.role==='coach'&&kind==='submitCheckin')throw Error('Access denied');
   const result=await adapter.write(s,cid,kind,input);if(!current(e,s.identity.uid)||session!==s||target!==cid||streamEpoch!==se)throw Error('Session changed; refresh to check server result');return result;
  }
