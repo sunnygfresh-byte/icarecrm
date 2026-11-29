@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 import sys
+import os
 from playwright.sync_api import sync_playwright
 
 source = Path(sys.argv[1]).resolve()
@@ -46,8 +47,8 @@ thread.start()
 url = f'http://127.0.0.1:{server.server_port}/'
 try:
     with sync_playwright() as pw:
-        # Use the Playwright-installed Chromium, with its OS sandbox enabled.
-        browser = pw.chromium.launch(headless=True, chromium_sandbox=True)
+        # CI uses the OS-installed Chrome with its supported sandbox profile.
+        browser = pw.chromium.launch(headless=True, chromium_sandbox=True, **({'channel': 'chrome'} if os.environ.get('ICARE_BROWSER_CHANNEL') == 'chrome' else {}))
         try:
             page = browser.new_page(viewport={'width': 1600, 'height': 1100},
                                     bypass_csp=False, service_workers='block')
