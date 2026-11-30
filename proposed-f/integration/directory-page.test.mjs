@@ -29,3 +29,21 @@ test('anonymous, wrong host, cross-site, invalid theme, failed permissions and e
   assert.equal(reads,before);
 });
 test('reader failures and invalid rows fail closed',async()=>{for(const rosterReader of [async()=>{throw Error('private')},async()=>[{...rows[0],name:''}]]){const r=await handleAuth(req(),env,{...deps,rosterReader});assert.equal(r.status,503);assert.doesNotMatch(await r.text(),/PRIVATE_NOTE|private|Test/);}});
+
+test('profile navigation is separately enabled, opaque, read-only and scoped',async()=>{
+ const directory=await handleAuth(req(url+'&profiles=1'),env,deps);assert.equal(directory.status,200);
+ const markup=await directory.text();assert.doesNotMatch(markup,/test-0|PRIVATE_NOTE|never-render@example.invalid/);
+ const links=[...markup.matchAll(/&amp;profile=([a-f0-9]{64})/g)];assert.equal(links.length,9);
+ const reference=links[0][1];
+ let called=0;
+ const profileReader=async(r,e,id)=>{called++;assert.equal(id,'test-0');assert.equal(r.method,'GET');return {profile:{name:'Test <img src=x>',status:'Active',program:'Strength',email:'selected@example.invalid',goal:'<script>bad</script>'},counts:{events:1,notes:2,resources:3,progress:4,forms:5},sessionsRecorded:6};};
+ const view=await handleAuth(req(url+'&profiles=1&profile='+reference),env,{...deps,profileReader});
+ assert.equal(view.status,200);const html=await view.text();
+ assert.match(html,/selected@example.invalid/);assert.match(html,/&lt;script&gt;bad&lt;\/script&gt;/);assert.doesNotMatch(html,/<img|<form|<input|PRIVATE_NOTE|test-0|never-render@example.invalid/);
+ assert.match(view.headers.get('Content-Security-Policy'),/form-action 'none'/);assert.match(view.headers.get('Cache-Control'),/no-store/);
+ assert.equal(called,1);
+ for(const [u,c,s,status] of [[url+'&profiles=1&profile='+reference,'','same-origin',303],[url+'&profiles=1&profile='+reference,cookie,'cross-site',403],[url+'&profiles=1&profile='+'0'.repeat(64),cookie,'same-origin',404],[url+'&profile='+reference,cookie,'same-origin',400]]){
+  assert.equal((await handleAuth(req(u,c,s),env,{...deps,profileReader})).status,status);
+ }
+ assert.equal(called,1);
+});
