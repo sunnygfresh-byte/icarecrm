@@ -78,11 +78,27 @@ test('direct workspace entry is opt-in and retains normal release checks',async(
 
 test('combined infrastructure checkpoint returns only aggregate metadata and is staging/session/origin scoped',async()=>{
  const host='https://test.icarecrm.pages.dev',make=(origin=host,c=cookie,site='same-origin',target=host)=>new Request(target+'/api/auth',{method:'POST',headers:{Origin:origin,Cookie:c,'Sec-Fetch-Site':site,'X-iCare-Action':'infrastructure-check'}});
- let cloud=0;const scoped={...deps,cloudCheck:async()=>{cloud++;return {cloudinaryConfigured:true,cloudinaryReachable:true}}};
+ let cloud=0,inventoryReads=0;
+ const inventory={clientCount:9,embeddedPortraits:6,cloudPortraitReferences:2,cloudConsentRecorded:2,cloudPendingOrRetired:0,portraitsBlockedByCurrentReview:4,portraitsWithoutProgressConsent:4,invalidEmbeddedPortraits:0};
+ const scoped={...deps,cloudCheck:async()=>{cloud++;return {cloudinaryConfigured:true,cloudinaryReachable:true}},
+  rosterReader:async(r,e,mode)=>{
+   if(mode==='inventory'){
+    assert.equal(r.method,'GET');assert.equal(r.headers.get('Authorization'),'Bearer '+token);
+    inventoryReads++;
+    return {...inventory,privateMarker:'PRIVATE_NOTE',asset:'test-0'};
+   }
+   assert.equal(mode,undefined);
+   return deps.rosterReader(r,e);
+  }
+ };
  const before=reads;const res=await handleAuth(make(),env,scoped);assert.equal(res.status,200);
- const body=await res.json();assert.equal(body.clientCount,9);assert.equal(body.passed,true);assert.equal(body.otherAccountIsolationVerified,false);assert.doesNotMatch(JSON.stringify(body),/PRIVATE_NOTE|test-0|never-render/);
+ const body=await res.json();assert.equal(body.clientCount,9);assert.equal(body.passed,true);assert.equal(body.otherAccountIsolationVerified,false);assert.deepEqual(body.portraitCounts,inventory);assert.equal(body.portraitBytesVerified,false);assert.doesNotMatch(JSON.stringify(body),/PRIVATE_NOTE|test-0|never-render/);
  for(const [r,status] of [[make(host,''),401],[make('https://foreign.example'),403],[make(host,cookie,'cross-site'),403],[make('https://icarecrm.pages.dev',cookie,'same-origin','https://icarecrm.pages.dev'),403]])assert.equal((await handleAuth(r,env,scoped)).status,status);
- assert.equal(reads,before+1);assert.equal(cloud,1);
+ assert.equal(reads,before+1);assert.equal(inventoryReads,1);assert.equal(cloud,1);
+ // A failed workspace protection check must not cause either reader to run.
+ const denied=await handleAuth(make(),env,{...scoped,manifestCheck:async()=>({anonymousDenied:false,coachManifestCompatible:true})});
+ assert.equal(denied.status,200);const blocked=await denied.json();assert.equal(blocked.passed,false);assert.equal(blocked.portraitCounts,null);
+ assert.equal(reads,before+1);assert.equal(inventoryReads,1);
 });
 
 test('inline avatar request is staging-only and requires the current selected consented portrait reference',async()=>{
