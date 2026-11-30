@@ -38,7 +38,7 @@ test('portrait metadata is opt-in and does not reveal bytes',async()=>{
 
 test('authenticated portrait inventory contains counts only and does not read Cloudinary',async()=>{
  const c={...client,photoConsent:'Not recorded',profilePhoto:'data:image/jpeg;base64,/9j/AA=='};
- const c2={...client,id:'client-2',photoConsent:'Granted',cloudCopy:{asset:'a'.repeat(64),consentAt:'2026-01-01T00:00:00Z'}};
+ const c2={...client,id:'client-2',profilePhoto:'',photoConsent:'Granted',cloudCopy:{asset:'a'.repeat(64),consentAt:'2026-01-01T00:00:00Z'}};
  const c3={...client,id:'client-3',photoConsent:'Declined',profilePhoto:'',cloudRetired:{asset:'b'.repeat(64)}};
  const f=fixture({clients:[c,c2,c3]});
  const r=await f.reader(request,env,'inventory');

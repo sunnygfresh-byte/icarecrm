@@ -156,7 +156,7 @@ try:
   expect(d.get_by_role('heading',name='Native synthetic appointment')).to_be_visible(timeout=30000)
   native_create('progress',{'date':'2026-01-05','week':'1','weight':'75.2','weightUnit':'kg','review':'Native confirmed progress'})
   d.locator('#module').select_option('progress')
-  expect(d.locator('[name=review]').filter(has_text='Native confirmed progress')).to_have_count(1,timeout=30000)
+  expect(d.locator('[name=review]').last).to_have_value('Native confirmed progress',timeout=30000)
   native_create('forms',{'title':'Native synthetic form','date':'2026-01-05','type':'Weekly check-in','status':'Pending','summary':'Native confirmed form'})
   d.locator('#module').select_option('forms')
   expect(d.get_by_role('heading',name='Native synthetic form')).to_be_visible(timeout=30000)
