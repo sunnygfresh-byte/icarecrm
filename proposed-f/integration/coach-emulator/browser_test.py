@@ -4,6 +4,68 @@ import os,subprocess,time
 assert os.environ.get('FIRESTORE_EMULATOR_HOST')=='127.0.0.1:8080'
 assert os.environ.get('FIREBASE_AUTH_EMULATOR_HOST')=='127.0.0.1:9099'
 base='http://127.0.0.1:4175/'
+
+# The approved comparison uses a scaled iframe inside a second framed preview.
+# Resolve real pointer coordinates through all ancestor frames instead of
+# assuming Playwright's transformed-frame bounding box is the actual hit target.
+HIT="""(el,offset)=>{
+ const win=el.ownerDocument.defaultView;
+ const box=el.getBoundingClientRect();
+ const project=(w,x,y)=>{
+   const f=w.frameElement,r=f.getBoundingClientRect(),sx=r.width/f.offsetWidth,sy=r.height/f.offsetHeight;
+   return {x:r.left+(f.clientLeft+x)*sx,y:r.top+(f.clientTop+y)*sy};
+ };
+ const hits=[];
+ for(const fy of [.5,.25,.75])for(const fx of [.5,.25,.75]){
+   let x=box.left+box.width*fx,y=box.top+box.height*fy,w=win,expected=el,ok=true;
+   const trace=[];
+   while(true){
+     const actual=w.document.elementFromPoint(x,y);
+     const match=!!actual&&(expected===el?el.contains(actual):actual===expected);
+     trace.push({x,y,actual:actual?.tagName||null,id:actual?.id||null,expected:expected.id||expected.tagName,match});
+     if(!match){ok=false;break;}
+     if(w===w.top)break;
+     const f=w.frameElement,p=project(w,x,y);
+     x=p.x;y=p.y;expected=f;w=w.parent;
+   }
+   if(ok)return {x,y,trace};
+   hits.push(trace);
+ }
+ return {error:'No exposed pointer hit',hits};
+}"""
+SCROLL="""(el,offset)=>{
+ el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+ let w=el.ownerDocument.defaultView,r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+ while(w!==w.top){
+   const f=w.frameElement,p=w.parent,fr=f.getBoundingClientRect(),sx=fr.width/f.offsetWidth,sy=fr.height/f.offsetHeight;
+   const x0=fr.left+(f.clientLeft+x)*sx,y0=fr.top+(f.clientTop+y)*sy;
+   const oldX=p.scrollX,oldY=p.scrollY;
+   p.scrollBy({left:x0-p.innerWidth/2,top:y0-p.innerHeight/2+offset,behavior:'instant'});
+   x=x0-(p.scrollX-oldX);y=y0-(p.scrollY-oldY);w=p;
+ }
+}"""
+def real_pointer(page,locator):
+ locator.scroll_into_view_if_needed()
+ locator.evaluate("""el=>{
+  const w=el.ownerDocument.defaultView;
+  w.__icareTrustedClick=null;
+  w.addEventListener('click',e=>{
+   w.__icareTrustedClick={trusted:e.isTrusted,target:e.target.closest?.('button,a')?.id||null,inside:el.contains(e.target)};
+  },{capture:true,once:true});
+ }""")
+ result=locator.evaluate(HIT,0)
+ if 'error' in result:
+  for offset in [0,-96,96,-192,192]:
+   locator.evaluate(SCROLL,offset)
+   page.wait_for_timeout(120)
+   result=locator.evaluate(HIT,offset)
+   if 'error' not in result:break
+ print('NATIVE_POINTER_GEOMETRY',result,flush=True)
+ assert 'error' not in result,result
+ page.mouse.click(result['x'],result['y'])
+ delivered=locator.evaluate("el=>el.ownerDocument.defaultView.__icareTrustedClick")
+ print('NATIVE_POINTER_DELIVERY',delivered,flush=True)
+ assert delivered and delivered['trusted'] and delivered['inside'],delivered
 server=subprocess.Popen(['node','integration/coach-emulator/serve.mjs'])
 try:
  for _ in range(50):
@@ -67,7 +129,7 @@ try:
    raise
   locked.locator('#editorForm [name=title]').fill('Native Proposal F synthetic note')
   locked.locator('#editorForm [name=body]').fill('Committed from the original editor')
-  locked.locator('#editorSave').click()
+  real_pointer(a,locked.locator('#editorSave'))
   try:
    expect(locked.locator('body')).to_have_attribute('data-icare-native-save','saved',timeout=15000)
   except Exception:
