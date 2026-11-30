@@ -10,3 +10,6 @@ Profile contact and program fields, progress measurements, form status/summary, 
 
 ## Isolated persistence adapter
 The synthetic-only adapter runs expanded edit/create/attachment operations inside real Firestore emulator transactions, checking the expected revision before writing. The second session reads persisted bytes and observes the committed revision. Legacy data is still denied to client accounts. The adapter checks demo project and loopback emulator settings, and is not imported by a deployed page. This does not enable live editing or Cloudinary uploads.
+
+## Synthetic persisted data rendering gate
+CI passes only the fictional emulator workspace snapshot into the unmodified offline Proposal F coach renderer, then exercises contact, calendar, notes and resources at the three device widths in both themes. This is test-only fixture injection; not authenticated live UI wiring, not a migration, and not a production release. The original preview checksum and CSP remain enforced.

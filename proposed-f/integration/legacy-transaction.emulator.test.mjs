@@ -1,7 +1,7 @@
 // Synthetic legacy workspace round-trip on loopback only. Never use real Firebase.
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
 import {doc,getDocFromServer,runTransaction,Bytes,serverTimestamp,setDoc,deleteDoc} from 'firebase/firestore';
 import {randomUUID} from 'node:crypto';
@@ -11,8 +11,8 @@ import {createSyntheticWorkspaceAdapter} from './synthetic-workspace-adapter.mjs
 import {readMediaProjection} from './client-media-review.mjs';
 const coach='synthetic-coach',projectId='demo-icare-v4';
 let env;
-const client={id:'a',name:'Synthetic A',email:'a@example.invalid',phone:'',program:'Strength',goal:'',startDate:'',status:'Active',health:'On track',support:'Supported',photoConsent:'Declined'};
-const fixture={schemaVersion:1,clients:[client,{...client,id:'b',name:'Synthetic B'}],events:[],notes:[{id:'n1',clientId:'a',title:'Synthetic note',body:'Original',category:'General'},{id:'n2',clientId:'b',title:'Other note',body:'Never change',category:'General'}],resources:[],progress:[],forms:[],training:{}};
+const client={id:'a',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',name:'Synthetic A',email:'a@example.invalid',phone:'',program:'Strength',goal:'',startDate:'',status:'Active',health:'On track',support:'Supported',photoConsent:'Declined'};
+const fixture={schemaVersion:1,clients:[client,{...client,id:'b',name:'Synthetic B'}],events:[],notes:[{id:'n1',clientId:'a',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',date:'2026-01-01',title:'Synthetic note',body:'Original',category:'General'},{id:'n2',clientId:'b',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',date:'2026-01-01',title:'Other note',body:'Never change',category:'General'}],resources:[],progress:[],forms:[],training:{}};
 const refs=d=>{const root=doc(d,'users',coach,'crm','current');return {root,chunk:i=>doc(root,'chunks',String(i))};};
 const db=uid=>env.authenticatedContext(uid).firestore();
 async function read(tx,r){
@@ -88,6 +88,8 @@ test('expanded edit and file operations persist in real emulator, preserve other
   const end=Date.now()+10000;while(!revs.includes(latest.revision)&&!listenerError&&Date.now()<end)await new Promise(r=>setTimeout(r,50));
   assert.equal(listenerError,null);assert.ok(revs.includes(latest.revision),'Second session did not receive committed revision');
   assert.deepEqual(await a.pull(),latest);
+  // Optional CI handoff to locked renderer tests. Contains only seeded demo data.
+  if(process.env.ICARE_SYNTHETIC_SNAPSHOT)writeFileSync(process.env.ICARE_SYNTHETIC_SNAPSHOT,JSON.stringify({format:'synthetic-test-v1',state:latest.state}),{mode:0o600});
  }finally{stop();}
 });
 test('adapter rejects non-emulator configuration and real emulator denies client legacy reads and writes',async()=>{

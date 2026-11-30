@@ -30,6 +30,12 @@ class Handler(BaseHTTPRequestHandler):
 server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
 thread=Thread(target=server.serve_forever,daemon=True);thread.start()
 url=f'http://127.0.0.1:{server.server_port}/'
+snapshot_path=os.environ.get('ICARE_SYNTHETIC_SNAPSHOT')
+snapshot=json.loads(Path(snapshot_path).read_text()) if snapshot_path else None
+if snapshot is not None:
+ assert snapshot['format']=='synthetic-test-v1'
+ assert [c['id'] for c in snapshot['state']['clients']]==['a','b']
+ assert [c['name'] for c in snapshot['state']['clients']]==['Synthetic A','Synthetic B']
 # The comparison shell centers/scales a sandboxed iframe which contains a
 # second iframe. Resolve actual browser hit targets through both frame boundaries.
 # Do not dispatch a synthetic click, force a click, modify CSS, or disable security.
@@ -141,20 +147,38 @@ try:
        await new Promise(r=>e.ownerDocument.defaultView.setTimeout(r,900));
       }""")
       directory.wait_for(state='visible')
+      if snapshot is not None:
+       # Test-only fixture injection into the original offline renderer. The
+       # approved archive and its no-network CSP are unchanged. No real data.
+       directory.evaluate("""(e,s)=>{
+        const w=e.ownerDocument.defaultView;
+        w.__syntheticTestSnapshot=structuredClone(s);
+        try{w.eval('state=structuredClone(window.__syntheticTestSnapshot); render();');}
+        finally{delete w.__syntheticTestSnapshot;}
+       }""",snapshot['state'])
+       directory.get_by_text('Synthetic A',exact=True).first.wait_for(state='visible')
       link=directory.locator('.ws-client-link').first
       assert link.count()==1
       workspace=frame.locator('.ws-content')
       nav=frame.locator('.ws-modules')
       try:
+       if snapshot is not None:assert link.inner_text().strip()=='Synthetic A'
        click_visible(page,link,'.contacts-directory .ws-client-link')
        workspace.wait_for(state='visible')
        nav.wait_for(state='visible')
-       for module in ['overview','contact','calendar','notes','resources','progress','training','forms','photos','privacy','timeline']:
+       modules=['overview','contact','calendar','notes','resources','progress','training','forms','photos','privacy','timeline'] if snapshot is None else ['overview','contact','calendar','notes','resources']
+       for module in modules:
         selector='button[data-action="wsModule:'+module+'"]'
         click_visible(page,nav.locator(selector),selector)
         workspace.wait_for(state='visible')
         assert workspace.inner_text().strip(),(mode,device,module)
         assert nav.locator('[aria-current=page]').get_attribute('data-action')=='wsModule:'+module
+        if snapshot is not None:
+         if module=='contact':assert '555-0100' in workspace.inner_text()
+         if module=='notes':
+          assert 'Persisted note' in workspace.inner_text()
+          assert 'Never change' not in workspace.inner_text()
+         if module=='resources':assert 'test.pdf' in workspace.inner_text()
       except Exception as error:
        # Inspect from the stable top-level document, even if #mod was removed.
        # Preserve the original exception; diagnostic failures cannot mask it.
@@ -167,7 +191,7 @@ try:
        except Exception as diagnostic:
         print('DIAGNOSTIC_UNAVAILABLE',type(diagnostic).__name__,flush=True)
        raise
-      print('PASS approved fictional coach client navigation',mode,device,flush=True)
+      print('PASS approved fictional coach client navigation' if snapshot is None else 'PASS persisted synthetic snapshot in approved renderer',mode,device,flush=True)
      finally:page.close()
   finally:browser.close()
 finally:

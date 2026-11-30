@@ -6,6 +6,8 @@ import {prepareCoachEdit,prepareCoachCreate,prepareCoachAttachment} from './offl
 const COACH='synthetic-coach';
 const commands=Object.freeze({edit:prepareCoachEdit,create:prepareCoachCreate,attach:prepareCoachAttachment});
 export function createSyntheticWorkspaceAdapter(db){
+ // Rules-unit-testing can return a compat wrapper. Unwrap for modular SDK.
+ db=db?._delegate??db;
  // Verify emulator configuration, not a caller-supplied release flag.
  if(db?.app?.options?.projectId!=='demo-icare-v4'||db?._getSettings?.().host!=='127.0.0.1:8080'||db?._getSettings?.().ssl!==false)throw Error('Loopback emulator only');
  const root=doc(db,'users',COACH,'crm','current'),chunk=i=>doc(root,'chunks',String(i));
