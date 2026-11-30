@@ -73,7 +73,7 @@ def click_visible(page,locator,selector):
   for(const [name,doc] of [['shell',document],['portal',od],['module',d]])if(doc){
    const handler=e=>{
     const t=e.target.closest?.('a,button,[data-action],[data-route]')||e.target;
-    window.__navigationClicks.push({layer:name,tag:t.tagName,id:t.id||'',route:t.getAttribute('data-route'),action:t.getAttribute('data-action'),clientLink:t.hasAttribute('data-client-link')});
+    window.__navigationClicks.push({layer:name,tag:t.tagName,id:t.id||'',route:t.getAttribute('data-route'),action:t.getAttribute('data-action'),clientLink:t.getAttribute('data-client-link')});
    };
    doc.addEventListener('click',handler,{capture:true,once:true});
   }
@@ -116,7 +116,7 @@ def click_visible(page,locator,selector):
  page.mouse.click(result['x'],result['y'])
  clicks=page.evaluate('window.__navigationClicks')
  print('POINTER_TARGET',json.dumps(clicks),flush=True)
- assert any(x['layer']=='module' and (x['clientLink'] if selector.endswith('.ws-client-link') else x['action']==selector.split('"')[1]) for x in clicks),clicks
+ assert any(x['layer']=='module' and ((x['clientLink']=='a' if '[data-client-link="a"]' in selector else bool(x['clientLink'])) if '.ws-client-link' in selector else x['action']==selector.split('"')[1]) for x in clicks),clicks
 
 try:
  with sync_playwright() as pw:
@@ -157,16 +157,19 @@ try:
         finally{delete w.__syntheticTestSnapshot;}
        }""",snapshot['state'])
        directory.get_by_text('Synthetic A',exact=True).first.wait_for(state='visible')
-      link=directory.locator('.ws-client-link').first
+      client_selector='.contacts-directory .ws-client-link'+('[data-client-link="a"]' if snapshot is not None else '')
+      link=frame.locator(client_selector).first
       assert link.count()==1
       workspace=frame.locator('.ws-content')
       nav=frame.locator('.ws-modules')
       try:
-       if snapshot is not None:assert link.inner_text().strip()=='Synthetic A'
-       click_visible(page,link,'.contacts-directory .ws-client-link')
+       if snapshot is not None:
+        assert link.get_attribute('data-client-link')=='a'
+        assert 'Synthetic A' in link.inner_text()
+       click_visible(page,link,client_selector)
        workspace.wait_for(state='visible')
        nav.wait_for(state='visible')
-       modules=['overview','contact','calendar','notes','resources','progress','training','forms','photos','privacy','timeline'] if snapshot is None else ['overview','contact','calendar','notes','resources']
+       modules=['overview','contact','calendar','notes','resources','progress','training','forms','photos','privacy','timeline'] if snapshot is None else ['overview','contact','calendar','notes','resources','progress','forms']
        for module in modules:
         selector='button[data-action="wsModule:'+module+'"]'
         click_visible(page,nav.locator(selector),selector)
@@ -179,6 +182,8 @@ try:
           assert 'Persisted note' in workspace.inner_text()
           assert 'Never change' not in workspace.inner_text()
          if module=='resources':assert 'test.pdf' in workspace.inner_text()
+         if module=='progress':assert '73.4' in workspace.inner_text()
+         if module=='forms':assert 'Synthetic reviewed form' in workspace.inner_text()
       except Exception as error:
        # Inspect from the stable top-level document, even if #mod was removed.
        # Preserve the original exception; diagnostic failures cannot mask it.

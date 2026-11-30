@@ -12,7 +12,7 @@ import {readMediaProjection} from './client-media-review.mjs';
 const coach='synthetic-coach',projectId='demo-icare-v4';
 let env;
 const client={id:'a',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',name:'Synthetic A',email:'a@example.invalid',phone:'',program:'Strength',goal:'',startDate:'',status:'Active',health:'On track',support:'Supported',photoConsent:'Declined'};
-const fixture={schemaVersion:1,clients:[client,{...client,id:'b',name:'Synthetic B'}],events:[],notes:[{id:'n1',clientId:'a',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',date:'2026-01-01',title:'Synthetic note',body:'Original',category:'General'},{id:'n2',clientId:'b',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',date:'2026-01-01',title:'Other note',body:'Never change',category:'General'}],resources:[],progress:[],forms:[],training:{}};
+const fixture={schemaVersion:1,clients:[client,{...client,id:'b',name:'Synthetic B'}],events:[],notes:[{id:'n1',clientId:'a',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',date:'2026-01-01',title:'Synthetic note',body:'Original',category:'General'},{id:'n2',clientId:'b',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',date:'2026-01-01',title:'Other note',body:'Never change',category:'General'}],resources:[],progress:[{id:'p1',clientId:'a',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',date:'2026-01-01',week:1,weight:72,weightUnit:'kg',waist:80,chest:null,hips:null,arm:null,thigh:null,adherence:90,sleep:8,energy:8,wins:'Synthetic win',barriers:'',review:'',nextSteps:''}],forms:[{id:'f1',clientId:'a',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',date:'2026-01-01',title:'Synthetic pending form',type:'Weekly check-in',status:'Pending',summary:'Synthetic summary',answers:{}}],training:{}};
 const refs=d=>{const root=doc(d,'users',coach,'crm','current');return {root,chunk:i=>doc(root,'chunks',String(i))};};
 const db=uid=>env.authenticatedContext(uid).firestore();
 async function read(tx,r){
@@ -73,6 +73,10 @@ test('expanded edit and file operations persist in real emulator, preserve other
   await run('edit',{clientId:'a',module:'clients',recordId:'a',patch:{phone:'555-0100'}});
   const note=await run('create',{clientId:'a',module:'notes',patch:{title:'Persisted note',body:'Synthetic body',category:'General',date:'2026-01-01'}});
   const appointment=await run('create',{clientId:'a',module:'events',patch:{title:'Synthetic appointment',date:'2026-01-02',time:'09:30',type:'Consultation',status:'Scheduled',details:'Synthetic'}});
+  await run('edit',{clientId:'a',module:'progress',recordId:'p1',patch:{weight:73.4}});
+  await run('edit',{clientId:'a',module:'forms',recordId:'f1',patch:{title:'Synthetic reviewed form',status:'Reviewed'}});
+  assert.equal(latest.state.progress[0].weight,73.4);
+  assert.equal(latest.state.forms[0].status,'Reviewed');
   const file=await run('attach',{clientId:'a',parentModule:'notes',parentId:note.recordId,filename:'test.pdf',mime:'application/pdf',bytes:new TextEncoder().encode('%PDF-1.4 synthetic')});
   assert.equal(latest.state.clients[0].phone,'555-0100');
   assert.equal(latest.state.events.find(r=>r.id===appointment.recordId).time,'09:30');
