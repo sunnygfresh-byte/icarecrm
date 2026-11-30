@@ -17,3 +17,6 @@ Remaining release gates, in order:
 4. Review one authenticated staging candidate with the owner, verify the existing secure backup coverage and current Cloudflare production rollback target, and obtain explicit approval before any production changes.
 
 Green CI is not final product acceptance. Do not merge or promote automatically.
+
+## Launch consolidation (next checkpoint)
+Owner confirmed nine original records, saved encrypted backup and original portraits visible in Main. Staging shows 'Photo permission required'. Main labels `photoConsent` as **progress photo permission** and stores the private contact avatar independently; Cloudinary consent is per image. Existing staging consent gating remains unchanged pending explicit approval for a coach-only compatibility policy. Do not infer individual consent from visibility or alter saved permissions. Native synthetic coach editor bridge and typed progress/form creation are staged for CI; no real writes, production promotion or actual native client portal parity. Remaining launch blockers: native feature coverage and direct live adapter safety, live account/rules inspection, existing photo consent decision, separately stored media coverage, final design acceptance and production rollback/approval. Group owner-only checks in one final release review rather than repeating passed checks.

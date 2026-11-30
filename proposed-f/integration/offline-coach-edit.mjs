@@ -47,16 +47,16 @@ export function prepareCoachEdit(args){
  if(module!=='clients')projectClientProfile(next,clientId,module);
  return finish(next,clientId,expectedRevision);
 }
-// New record creation is limited to typed note/appointment records. No deletion or
+// New record creation is limited to typed note, appointment, progress and form records. No deletion or
 // reassignment. The caller supplies a server-generated record ID and timestamp.
 export function prepareCoachCreate(args){
  const {state,expectedRevision,clientId,module,recordId,patch,at}=args;
  authorized(args);
- if(!['notes','events'].includes(module)||!id(recordId)||['clients','events','notes','resources','progress','forms'].some(k=>state[k].some(r=>r.id===recordId)))fail();
+ if(!['notes','events','progress','forms'].includes(module)||!id(recordId)||['clients','events','notes','resources','progress','forms'].some(k=>state[k].some(r=>r.id===recordId)))fail();
  const keys=validatedPatch(module,patch);
  if(Object.keys(fields[module]).some(k=>!keys.includes(k)))fail();
  const next=structuredClone(state);
- next[module].push({id:recordId,clientId,createdAt:stamp(at),updatedAt:at,...patch});
+ next[module].push({id:recordId,clientId,createdAt:stamp(at),updatedAt:at,...patch,...(module==='forms'?{answers:{}}:{})});
  projectClientProfile(next,clientId,module);
  return finish(next,clientId,expectedRevision);
 }

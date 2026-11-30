@@ -10,11 +10,20 @@ const db=initializeFirestore(app,{localCache:memoryLocalCache()});connectFiresto
 const adapter=createSyntheticWorkspaceAdapter(db),$=id=>document.getElementById(id);
 let generation=0,confirmed=null,dirty=false,busy=false,stop=()=>{},coach=false,loadEpoch=0;
 const approved=$('approvedFrame');let approvedReady=false;
-function publishApproved(){if(!coach||!confirmed||!approvedReady||!approved.contentWindow)return;const s=confirmed.state;if(JSON.stringify(s.clients.map(c=>[c.id,c.name]))!==JSON.stringify([['a','Synthetic A'],['b','Synthetic B']])){closeApproved();return;}approved.contentWindow.postMessage({type:'icare-synthetic-snapshot',state:s},location.origin);}
+function publishApproved(){if(!coach||!confirmed||!approvedReady||!approved.contentWindow)return;const s=confirmed.state;if(JSON.stringify(s.clients.map(c=>[c.id,c.name]))!==JSON.stringify([['a','Synthetic A'],['b','Synthetic B']])){closeApproved();return;}approved.contentWindow.postMessage({type:'icare-synthetic-snapshot',state:s,revision:confirmed.revision},location.origin);}
 function closeApproved(){approvedReady=false;approved.hidden=true;approved.removeAttribute('src');}
 window.addEventListener('message',e=>{if(!coach||e.source!==approved.contentWindow||e.origin!==location.origin||e.data?.type!=='icare-synthetic-ready')return;approvedReady=true;publishApproved();});
 $('openApproved').onclick=()=>{if(!coach||!confirmed)return;approved.hidden=false;approved.src='/approved-coach.html';};
 const status=s=>{$('status').textContent=s;};
+// Loopback synthetic-only bridge. The source must be the current approved shell,
+// and the existing transaction adapter independently enforces owner and revision.
+window.__icareNativeSubmit=async(source,command,args,revision)=>{
+ if(location.origin!=='http://127.0.0.1:4175'||source!==approved.contentWindow||!approvedReady||!coach||busy||dirty||!confirmed||!['edit','create'].includes(command)||!['notes','events','progress','forms'].includes(args?.module)||!['a','b'].includes(args?.clientId))return 'denied';
+ const g=generation;busy=true;loadEpoch++;
+ try{await adapter.submit(command,args,revision);if(g!==generation)return 'denied';await refresh(g,true);if(g!==generation)return 'denied';status('Saved and confirmed');return 'saved';}
+ catch(e){if(g===generation)status(e?.code==='crm/conflict'?'Conflict: newer records preserved. Close the native editor and reopen it.':'Save not confirmed. Check the record or connection.');return e?.code==='crm/conflict'?'conflict':'failed';}
+ finally{if(g===generation)busy=false;}
+};
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const allowed={clients:['name','email','phone','program','goal'],notes:['title','body','category','date'],events:['title','date','time','type','status','details'],progress:['weight','weightUnit','review','nextSteps'],forms:['title','status','summary']};
 const options={type:['Consultation','Check-in','Training','Review','Follow-up','Other'],status:['Scheduled','Complete','Cancelled'],weightUnit:['kg','lb']};

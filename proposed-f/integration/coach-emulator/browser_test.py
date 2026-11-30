@@ -53,6 +53,21 @@ try:
   expect(d.locator('#status')).to_contain_text('Conflict',timeout=30000)
   d.locator('#refresh').click()
   expect(d.locator('[name=phone]')).to_have_value('555-0177',timeout=30000)
+  # Native Proposal F form, not the separate outer test editor. A real
+  # pointer click must open the original modal and commit through Firestore.
+  locked.locator('.contacts-directory .ws-client-link[data-client-link=a]').click()
+  expect(locked.locator('.ws-content')).to_be_visible(timeout=30000)
+  locked.locator('button[data-action="wsModule:notes"]').click()
+  locked.locator('.ws-content button[data-action="new:notes"]').click()
+  expect(locked.locator('body')).to_have_attribute('data-icare-native-save','ready',timeout=30000)
+  locked.locator('#editorForm [name=title]').fill('Native Proposal F synthetic note')
+  locked.locator('#editorForm [name=body]').fill('Committed from the original editor')
+  locked.locator('#editorSave').click()
+  expect(locked.locator('body')).to_have_attribute('data-icare-native-save','saved',timeout=30000)
+  expect(locked.locator('#editorDialog')).to_be_hidden()
+  d.locator('#module').select_option('notes')
+  expect(d.get_by_role('heading',name='Native Proposal F synthetic note')).to_be_visible(timeout=30000)
+  # Keep the existing outer editor and attachment regression checks.
   a.locator('#module').select_option('notes')
   form=a.locator('form[data-record=new]')
   form.locator('[name=title]').fill('Browser saved synthetic note')

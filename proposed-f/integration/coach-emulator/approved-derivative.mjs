@@ -6,38 +6,14 @@ const shellCode=`(()=>{
  const valid=s=>s?.schemaVersion===1&&Array.isArray(s.clients)&&s.clients.length===2&&s.clients.every((c,i)=>c.id===['a','b'][i]&&c.name===['Synthetic A','Synthetic B'][i]);
  window.addEventListener('message',e=>{
   if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='icare-synthetic-snapshot'||!valid(e.data.state))return;
+  if(typeof e.data.revision!=='string'||!e.data.revision)return;
   window.__icareConfirmedSynthetic=structuredClone(e.data.state);
+  window.__icareConfirmedRevision=e.data.revision;
   if(typeof window.__icareApplySynthetic==='function')window.__icareApplySynthetic();
  });
  parent.postMessage({type:'icare-synthetic-ready'},location.origin);
 })();`;
-const moduleCode=`(()=>{
- const root=parent.parent;
- if(root.location.origin!=='http://127.0.0.1:4175'||!root.__icareConfirmedSynthetic)return;
- let alive=true;
- const apply=()=>{
-  if(!alive||!root.__icareConfirmedSynthetic)return;
-  state=structuredClone(root.__icareConfirmedSynthetic);
-  render();
-  document.body.dataset.icareConfirmed='true';
- };
- root.__icareApplySynthetic=apply;
- window.addEventListener('pagehide',()=>{alive=false;if(root.__icareApplySynthetic===apply)delete root.__icareApplySynthetic;});
- // This derivative is intentionally read-only: supported writes still use the
- // authenticated outer editor, never the demo's local persistence path.
- if(typeof commit==='function')commit=async()=>false;
- document.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();},true);
- document.addEventListener('click',e=>{
-  const target=e.target.closest('button,[data-action],a');
-  if(!target)return;
-  if(target.matches('a[data-client-link]'))return;
-  const a=target.getAttribute('data-action')||'';
-  if(/^wsModule:(overview|contact|calendar|notes|resources|progress|training|forms|photos|privacy|timeline)$/.test(a)||/^wsOpen:[ab]:(overview|contact|calendar|notes|resources|progress|training|forms|photos|privacy|timeline)$/.test(a)||a==='tab:Contacts')return;
-  e.preventDefault();e.stopImmediatePropagation();
- },true);
- // Wait for the reference initialization and delayed decorators.
- setTimeout(apply,900);
-})();`;
+const moduleCode="(()=>{\n const root=parent.parent;\n if(root.location.origin!=='http://127.0.0.1:4175'||!root.__icareConfirmedSynthetic)return;\n let alive=true,draftRevision=null,saving=false;\n const dialog=document.getElementById('editorDialog'),form=document.getElementById('editorForm');\n const fields={\n  notes:['title','date','category','body'],\n  events:['title','date','time','type','status','details'],\n  progress:['date','week','weight','weightUnit','waist','chest','hips','arm','thigh','adherence','sleep','energy','wins','barriers','review','nextSteps'],\n  forms:['title','type','date','status','summary']\n };\n const numeric=new Set(['week','weight','waist','chest','hips','arm','thigh','adherence','sleep','energy']);\n const apply=()=>{\n  if(!alive||saving||dialog?.open||!root.__icareConfirmedSynthetic)return;\n  state=structuredClone(root.__icareConfirmedSynthetic);\n  render();\n  document.body.dataset.icareConfirmed='true';\n };\n root.__icareApplySynthetic=apply;\n window.addEventListener('pagehide',()=>{alive=false;if(root.__icareApplySynthetic===apply)delete root.__icareApplySynthetic;});\n if(typeof commit==='function')commit=async()=>false;\n // Only the original editor for the four supported record modules may submit.\n // No local/demo save, full-state writes, deletion, consent changes or attachment\n // edits are accepted here. The outer editor continues to handle attachments.\n document.addEventListener('submit',async e=>{\n  e.preventDefault();e.stopImmediatePropagation();\n  if(e.target!==form||!dialog?.open||saving||!draftRevision||!editor||!Object.hasOwn(fields,editor.list))return;\n  const module=editor.list,cid=editor.client,id=editor.id;\n  if(!['a','b'].includes(cid))return;\n  const values=new FormData(form),patch={};\n  for(const key of fields[module]){\n   const v=values.get(key);\n   if(typeof v!=='string')return;\n   const converted=numeric.has(key)?(v===''?null:Number(v)):v.trim();\n   if(!id||!Object.is(converted,editor.existing?.[key]))patch[key]=converted;\n  }\n  if(!Object.keys(patch).length){dialog.close();return;}\n  saving=true;const save=document.getElementById('editorSave');save.disabled=true;\n  document.body.dataset.icareNativeSave='pending';\n  try{\n   const result=await root.parent.__icareNativeSubmit(root,id?'edit':'create',{clientId:cid,module,...(id?{recordId:id}:{}),patch},draftRevision);\n   if(!alive)return;\n   document.body.dataset.icareNativeSave=result;\n   if(result==='saved')dialog.close();\n  }catch{if(alive)document.body.dataset.icareNativeSave='failed';}\n  finally{saving=false;if(alive){save.disabled=false;if(!dialog.open)apply();}}\n },true);\n dialog?.addEventListener('close',()=>{draftRevision=null;if(!saving)apply();});\n document.addEventListener('click',e=>{\n  const target=e.target.closest('button,[data-action],a');\n  if(!target)return;\n  if(dialog?.contains(target)){\n   if(target.id==='editorSave'||target.id==='editorClose')return;\n   e.preventDefault();e.stopImmediatePropagation();return;\n  }\n  if(target.matches('a[data-client-link]'))return;\n  const a=target.getAttribute('data-action')||'';\n  if(/^wsModule:(overview|contact|calendar|notes|resources|progress|training|forms|photos|privacy|timeline)$/.test(a)||/^wsOpen:[ab]:(overview|contact|calendar|notes|resources|progress|training|forms|photos|privacy|timeline)$/.test(a)||a==='tab:Contacts'||a==='wsBack')return;\n  if(/^(new:(notes|events|progress|forms)|edit:(notes|events|progress|forms):[A-Za-z0-9_-]+)$/.test(a)&&!saving&&root.__icareConfirmedRevision){\n   draftRevision=root.__icareConfirmedRevision;\n   // The reference builds the actual editor synchronously on ordinary click.\n   queueMicrotask(()=>{\n    if(!alive||!dialog?.open||!editor||!Object.hasOwn(fields,editor.list)){draftRevision=null;return;}\n    for(const input of form.querySelectorAll('input,select,textarea')){\n     if(!fields[editor.list].includes(input.name))input.disabled=true;\n    }\n    const del=document.getElementById('editorDelete');if(del)del.disabled=true;\n    document.body.dataset.icareNativeSave='ready';\n   });\n   return;\n  }\n  e.preventDefault();e.stopImmediatePropagation();\n },true);\n setTimeout(apply,900);\n})();";
 function insert(html,code){const marker='</body>';if(html.split(marker).length!==2)throw Error('Unexpected locked template');return html.replace(marker,'<script>'+code+'</script>'+marker);}
 export function createApprovedCoachDerivative(bytes){
  if(createHash('sha256').update(bytes).digest('hex')!==HASH)throw Error('Locked design checksum mismatch');

@@ -1,6 +1,6 @@
 # Proposal F — release checkpoint and rollback (2026-11-29)
  
-This is a development checkpoint, not a production release. The owner postponed original client-record recovery. Do not read, migrate, delete, overwrite or copy those records as part of development.
+This is a development checkpoint, not a production release. The owner subsequently confirmed nine original client records in the authenticated read-only review and verified the saved encrypted workspace backup. Do not migrate, delete, overwrite or copy original records as part of development; no production writes are authorized.
 
 ## Known source checkpoints
 - Production GitHub main: 01d13c1e611214a2e3af635cd33dba755d4cdb4b (GitHub source only; actual Cloudflare deployment ID and commit remain unverified).
@@ -11,7 +11,7 @@ This is a development checkpoint, not a production release. The owner postponed 
 ## Release gates (not acceptance checkmarks)
 1. Obtain the GitHub Actions run URL and confirm real emulator rules tests, module permission tests, browser synchronization and locked design tests pass. A mock test pass is not a real rules test.
 2. Replace fictional in-memory portal bridges with real, scoped module adapters; verify on both approved portals rather than the independent sync harness. All unimplemented modules remain denied.
-3. Confirm deployed Firebase rules and coach/client account separation. Design a namespaced V4 live data model without changing legacy access; any rule changes require owner approval. Original client recovery remains separate.
+3. Confirm deployed Firebase rules and coach/client account separation. Design a namespaced V4 live data model without changing legacy access; any rule changes require owner approval. Original client records remain in their legacy workspace; the owner confirmed read-only access. No migration or overwrite is authorized.
 4. Verify authenticated Cloudinary media access, consent, private asset delivery, upload and deletion permissions using isolated assets. Do not enable existing coach-only cloud routes for clients.
 5. Verify live preview deployment, security headers, sign-in/out, revocation, cross-device synchronization, all module workflows and visual parity for both themes and device sizes.
 6. Before any production changes, record the actual current successful Cloudflare production deployment ID, URL and commit in the dashboard. Obtain and verify a secure backup separately with owner approval; do not export real records into CI, GitHub or chat.

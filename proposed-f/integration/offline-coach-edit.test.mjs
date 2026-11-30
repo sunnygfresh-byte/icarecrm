@@ -54,3 +54,14 @@ test('append-only note and attachment candidates enforce ownership, type, consen
  for(const x of [{parentId:'n2'},{recordId:'n1'},{filename:'../file.pdf'},{filename:'file.html'},{bytes:new Uint8Array([1,2,3])},{filename:'photo.jpg',mime:'image/jpeg',bytes:new Uint8Array([255,216,255])}])assert.throws(()=>prepareCoachAttachment({...f,...x}));
  assert.equal(note.resources.length,0);assert.equal(state.resources.length,0);
 });
+
+test('create complete progress and empty-answer form without touching existing records or permissions',()=>{
+ const at='2026-01-01T00:00:00Z',progress={date:'2026-01-01',week:1,weight:73.4,weightUnit:'kg',waist:null,chest:null,hips:null,arm:null,thigh:null,adherence:90,sleep:8,energy:7,wins:'Synthetic',barriers:'',review:'',nextSteps:''};
+ const form={date:'2026-01-01',title:'New check-in',type:'Weekly check-in',status:'Pending',summary:''};
+ const a=prepareCoachCreate({...args,recordId:'new-progress',module:'progress',patch:progress,at}).next;
+ const b=prepareCoachCreate({...args,state:a,recordId:'new-form',module:'forms',patch:form,at}).next;
+ assert.equal(b.progress[0].weight,73.4);assert.deepEqual(b.forms[0].answers,{});assert.deepEqual(b.clients,state.clients);
+ assert.throws(()=>prepareCoachCreate({...args,recordId:'bad',module:'progress',patch:{...progress,weight:-1},at}));
+ assert.throws(()=>prepareCoachCreate({...args,recordId:'bad',module:'forms',patch:{...form,answers:{x:'y'}},at}));
+ assert.equal(state.progress.length,0);assert.equal(state.forms.length,0);
+});
