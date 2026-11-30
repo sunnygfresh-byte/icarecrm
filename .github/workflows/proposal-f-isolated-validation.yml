@@ -2,12 +2,6 @@ name: Proposal F isolated Firebase validation
 on:
   push:
     branches: [v4-proposed-f, v4-proposed-f-auth-checkpoint-fix]
-    paths:
-      - 'proposed-f/**'
-      - 'public/proposal-f-assets/**'
-      - 'public/_headers'
-      - 'build-pages.mjs'
-      - '.github/workflows/proposal-f-isolated-validation.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,6 +35,9 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Existing controller and authorization unit tests
         run: npm test
+      - name: Read-only release preflight regression checks (mock network)
+        if: github.ref == 'refs/heads/v4-proposed-f-auth-checkpoint-fix'
+        run: node --test release-preflight/preflight.test.mjs
       - name: Firestore emulator rules enforcement
         run: |
           npm run test:rules
@@ -130,3 +127,31 @@ jobs:
       - name: Record successful scope
         run: |
           echo 'Passed isolated emulator tests only. No production configuration, credentials, client records, or deployment used.' >> "$GITHUB_STEP_SUMMARY"
+  visual-validation:
+    if: github.ref == 'refs/heads/v4-proposed-f-auth-checkpoint-fix'
+    uses: ./.github/workflows/proposal-f-directory-review.yml
+  consolidated-checkpoint:
+    if: ${{ always() && github.ref == 'refs/heads/v4-proposed-f-auth-checkpoint-fix' }}
+    needs: [emulator-validation, visual-validation]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Report one staging verdict
+        env:
+          EMULATOR_RESULT: ${{ needs.emulator-validation.result }}
+          VISUAL_RESULT: ${{ needs.visual-validation.result }}
+        run: |
+          {
+            echo '## Consolidated Proposal F staging checkpoint'
+            echo ''
+            echo "Commit: $GITHUB_SHA"
+            echo ''
+            echo '| Test suite | Result |'
+            echo '|---|---|'
+            echo "| Authenticated synthetic persistence, permissions, uploads and synchronization | $EMULATOR_RESULT |"
+            echo "| Read-only review, locked design, responsive navigation and projection | $VISUAL_RESULT |"
+            echo ''
+            echo 'A green result is an isolated staging checkpoint only. It does not establish live UI binding, production rules parity, real-client access, live media upload safety, or authorization to deploy.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$EMULATOR_RESULT" = success
+          test "$VISUAL_RESULT" = success

@@ -6,3 +6,14 @@
 - Direct workspace entry is optional: /api/auth?open=workspace. Existing short-lived session policy remains; no refresh token or credential persistence added.
 - Isolated review uses extracted directory styles and locked template palette. Actual profile/module parity with Proposal F is not established; do not treat these pages as the approved full interface. Original preview is unchanged.
 - No real client write tests, client-portal access, production deployment, rules changes, uploads, sync changes, restoration, or migration. Before enabling writes, verify actual rules, test identity isolation and synthetic transactions, confirm rollback and separately stored media inventory; obtain owner approval for production.
+
+## Consolidated automated checkpoint
+The staging branch now runs the existing isolated Firebase and directory/visual suites in parallel in one workflow, on every staging push. The independent pull-request directory check remains available. The final checkpoint fails if either required suite is failed, skipped or cancelled. The read-only release preflight mock tests are included. No deployment or live-service credentials are used.
+
+Remaining release gates, in order:
+1. Connect scoped data operations to the actual approved coach and client interfaces, not just the separate emulator harnesses. Confirm the locked design and 8px system at each viewport and theme with synthetic records.
+2. Verify live Firebase configuration and deployed rules (read-only inspection), client-account isolation, committed-workspace compatibility and a migration/reconciliation plan that cannot overwrite legacy records. No rule deployment or account provisioning without authorization.
+3. Verify separately stored media inventory, isolated authenticated Cloudinary canary/cleanup, consent and private file handling. The emulator byte tests do not establish malware scanning or live cloud safety.
+4. Review one authenticated staging candidate with the owner, verify the existing secure backup coverage and current Cloudflare production rollback target, and obtain explicit approval before any production changes.
+
+Green CI is not final product acceptance. Do not merge or promote automatically.
