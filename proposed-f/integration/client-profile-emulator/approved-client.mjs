@@ -13,11 +13,11 @@ function jsonScript(html,id,fn){
 function insert(s,code){return exact(s,'</body>','<script>'+code+'</script></body>');}
 const nativeGuard=`(()=>{
  const scope=parent.parent.__icareProfile;
- if(location.origin!=='http://127.0.0.1:4176'||!scope)throw Error('No authenticated synthetic scope');
+ if(parent.parent.location.origin!=='http://127.0.0.1:4176'||!scope)throw Error('No authenticated synthetic scope');
  document.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();},true);
  document.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();},true);
  document.body.dataset.icareProfile=scope.clientId;
- parent.parent.postMessage({type:'icare-native-profile-ready',clientId:scope.clientId},location.origin);
+ parent.parent.postMessage({type:'icare-native-profile-ready',clientId:scope.clientId},parent.parent.location.origin);
 })();`;
 function nativeProfile(s){
  s=exact(s,"contact:{name:'Alex Morgan',email:'alex@example.test'}","contact:{name:parent.parent.__icareProfile.displayName,email:parent.parent.__icareProfile.email}");
