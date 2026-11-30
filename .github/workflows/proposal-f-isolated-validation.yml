@@ -37,7 +37,7 @@ jobs:
         run: npm test
       - name: Read-only release preflight regression checks (mock network)
         if: github.ref == 'refs/heads/v4-proposed-f-auth-checkpoint-fix'
-        run: node --test release-preflight/preflight.test.mjs
+        run: node --test release-preflight/preflight.test.mjs release-preflight/infrastructure-report.test.mjs
       - name: Firestore emulator rules enforcement
         run: |
           npm run test:rules
