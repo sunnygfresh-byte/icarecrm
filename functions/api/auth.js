@@ -5,6 +5,8 @@ import { verifyCoachManifest } from '../../proposed-f/release-preflight/coach-ma
 import { probeCloudinary } from '../../proposed-f/release-preflight/cloudinary-probe.mjs';
 import { encryptedWorkspaceBackup } from '../../proposed-f/release-preflight/encrypted-backup.mjs';
 import { mediaCanary } from '../../proposed-f/release-preflight/media-canary.mjs';
+import { createCoachRosterReader } from '../../proposed-f/integration/coach-roster-read.mjs';
+const previewRosterReader = createCoachRosterReader({fetcher:(url,options)=>fetch(url,{...options,redirect:'manual'})});
 
 const PROJECT = 'icare-crm';
 const APP = '1:810573682570:web:501c06f852f0ff91291a73';
@@ -53,7 +55,7 @@ function recentPasswordToken(header, now) {
       claims.auth_time <= now+60 && claims.firebase?.sign_in_provider === 'password';
   } catch { return false; }
 }
-export async function handleAuth(request, env, {verify=verifySession, now=()=>Date.now()/1000, manifestCheck=verifyCoachManifest, cloudCheck=probeCloudinary, backup=encryptedWorkspaceBackup, canary=mediaCanary}={}) {
+export async function handleAuth(request, env, {verify=verifySession, now=()=>Date.now()/1000, manifestCheck=verifyCoachManifest, cloudCheck=probeCloudinary, backup=encryptedWorkspaceBackup, canary=mediaCanary, rosterReader=previewRosterReader}={}) {
   const url = new URL(request.url);
   if (url.protocol !== 'https:' || url.pathname !== PATH) return deny('Not found.',404);
   if (!['GET','POST'].includes(request.method)) return deny('Unsupported operation.',405);
@@ -64,6 +66,18 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
   let cfg;
   try { cfg = config(env); } catch { return sessionResponse({error:'Preview Firebase configuration missing or mismatched. Check Preview environment variables.'},503,clearCookie); }
   if (request.method === 'POST') {
+    if(request.headers.get('X-iCare-Action')==='read-only-roster'){
+      // Explicit coach-only staging check; no changes to Firestore or portal state.
+      if(!/^[a-z0-9-]+\.icarecrm\.pages\.dev$/.test(url.hostname))return deny('Roster review is restricted to staging.',403);
+      if(!await checkPreviewSession(request,env,{verify,now}))return deny('Fresh coach sign-in required for roster review.',401);
+      try{
+        const check=await manifestCheck({uid:env.CRM_COACH_UID,token:cookieToken(request)});
+        if(check.anonymousDenied!==true||check.coachManifestCompatible!==true)return deny('Workspace protection or compatibility check did not pass.',403);
+        const internal=new Request(url.origin+'/api/auth',{method:'GET',headers:{Authorization:'Bearer '+cookieToken(request)}});
+        const rows=await rosterReader(internal,env);
+        return json({rows,count:rows.length,readOnly:true,databaseEnabled:false});
+      }catch{return deny('Live roster could not be validated. No records were modified.',503);}
+    }
     if(request.headers.get('X-iCare-Action')==='encrypted-backup'){
       if(!await checkPreviewSession(request,env,{verify,now}))return deny('Fresh coach sign-in required for backup.',401);
       if((request.headers.get('Content-Type')||'').split(';')[0]!=='application/json')return deny('Expected a backup public key.',415);
@@ -111,8 +125,25 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
 <style nonce="${nonce}">*{box-sizing:border-box}body{margin:0;padding:24px;font:16px/1.5 system-ui,sans-serif;color:#29211e;background:#f0e3d9;min-height:100vh;display:grid;place-items:center}main{max-width:480px;width:100%;padding:24px;border:1px solid #b9a29a;border-radius:16px;background:#fff}h1{font-size:24px;margin:8px 0}p{margin:8px 0 16px}label{display:block;margin:16px 0 8px}input,button{font:inherit;width:100%;min-height:48px;padding:8px 16px;border:1px solid #8a7470;border-radius:8px}button{margin-top:16px;background:#603e40;color:#fff;cursor:pointer}button:disabled{opacity:.65}a{color:#603e40}small{color:#5d514d}#result{min-height:48px} [hidden]{display:none!important}</style></head>
 <body><main><small>iCare Fitness · Preview authentication only</small><h1>Verify your coach account</h1><p>Use your existing Firebase coach login. No client data is loaded or changed.</p>
 <form id="login" ${active?'hidden':''}><label for="email">Coach email</label><input id="email" type="email" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button id="submit" type="submit">Verify coach sign-in</button></form>
-<p id="result" role="status" aria-live="polite">${active?'Coach identity verified. Database disabled.':'Waiting for sign-in.'}</p><div id="success" ${active?'':'hidden'}><p>Coach identity verified. Database remains disabled. The design preview contains fictional data only.</p><p><a href="/">Open unchanged Proposal F design preview</a></p><button id="permissions" type="button">Check Firebase workspace permissions</button><p id="permissionResult" role="status" aria-live="polite"></p><button id="connections" type="button">Check Firebase and Cloudinary connections</button><p id="connectionResult" role="status" aria-live="polite"></p><button id="mediaCanary" type="button">Verify isolated Cloudinary test image</button><p>Creates and removes one new synthetic image. Existing assets remain untouched.</p><p id="mediaResult" role="status" aria-live="polite"></p><section aria-label="Encrypted backup"><h2>Secure workspace backup</h2><p>Read-only committed Firebase records and embedded files. No restore or overwrite. Separately stored media and unsynchronized device changes are not included. Choose a unique backup passphrase of at least 16 characters; keep it separately in your password manager.</p><label for="backupPass">Backup passphrase</label><input id="backupPass" type="password" autocomplete="new-password" minlength="16" maxlength="1024"><label for="backupConfirm">Repeat backup passphrase</label><input id="backupConfirm" type="password" autocomplete="new-password" minlength="16" maxlength="1024"><button id="backupCreate" type="button">Create encrypted backup</button><p id="backupCreateResult" role="status" aria-live="polite">Ready to create a read-only encrypted backup.</p><label for="backupFile">Verify saved encrypted backup (select file)</label><input id="backupFile" type="file" accept=".icarebackup,application/json"><label for="verifyPass">Passphrase used to create this saved backup</label><input id="verifyPass" type="password" autocomplete="off" minlength="16" maxlength="1024"><button id="backupVerify" type="button">Verify saved backup</button><p id="backupResult" role="status" aria-live="polite"></p></section><button id="again" type="button">Sign out of preview</button></div><small>Preview session expires within five minutes. No refresh token is retained. Signing out does not sign out your production CRM.</small></main>
+<p id="result" role="status" aria-live="polite">${active?'Coach identity verified. Database disabled.':'Waiting for sign-in.'}</p><div id="success" ${active?'':'hidden'}><p>Coach identity verified. Database remains disabled. The design preview contains fictional data only.</p><p><a href="/">Open unchanged Proposal F design preview</a></p><button id="permissions" type="button">Check Firebase workspace permissions</button><p id="permissionResult" role="status" aria-live="polite"></p><button id="connections" type="button">Check Firebase and Cloudinary connections</button><p id="connectionResult" role="status" aria-live="polite"></p><button id="mediaCanary" type="button">Verify isolated Cloudinary test image</button><p>Creates and removes one new synthetic image. Existing assets remain untouched.</p><p id="mediaResult" role="status" aria-live="polite"></p><section aria-label="Read-only client roster"><h2>Verify live client roster</h2><p>Coach-only staging review. Shows saved client names, programs and statuses for comparison with your original roster. No editing, restore, sync or import. Results clear after one minute.</p><button id="rosterReview" type="button">Check live client roster</button><button id="rosterClear" type="button" hidden>Clear private roster</button><p id="rosterResult" role="status" aria-live="polite"></p><ul id="rosterList"></ul></section><section aria-label="Encrypted backup"><h2>Secure workspace backup</h2><p>Read-only committed Firebase records and embedded files. No restore or overwrite. Separately stored media and unsynchronized device changes are not included. Choose a unique backup passphrase of at least 16 characters; keep it separately in your password manager.</p><label for="backupPass">Backup passphrase</label><input id="backupPass" type="password" autocomplete="new-password" minlength="16" maxlength="1024"><label for="backupConfirm">Repeat backup passphrase</label><input id="backupConfirm" type="password" autocomplete="new-password" minlength="16" maxlength="1024"><button id="backupCreate" type="button">Create encrypted backup</button><p id="backupCreateResult" role="status" aria-live="polite">Ready to create a read-only encrypted backup.</p><label for="backupFile">Verify saved encrypted backup (select file)</label><input id="backupFile" type="file" accept=".icarebackup,application/json"><label for="verifyPass">Passphrase used to create this saved backup</label><input id="verifyPass" type="password" autocomplete="off" minlength="16" maxlength="1024"><button id="backupVerify" type="button">Verify saved backup</button><p id="backupResult" role="status" aria-live="polite"></p></section><button id="again" type="button">Sign out of preview</button></div><small>Preview session expires within five minutes. No refresh token is retained. Signing out does not sign out your production CRM.</small></main>
 <script nonce="${nonce}">(() => {'use strict'; const key=${key}; const el=id=>document.getElementById(id),form=el('login'),status=el('result'),button=el('submit');
+const rosterButton=el('rosterReview'),rosterList=el('rosterList'),rosterStatus=el('rosterResult'),rosterClear=el('rosterClear');let rosterTimer,rosterEpoch=0;
+function clearRoster(){rosterEpoch++;clearTimeout(rosterTimer);rosterList.replaceChildren();rosterStatus.textContent='';rosterClear.hidden=true;}
+rosterClear.addEventListener('click',clearRoster);
+window.addEventListener('pagehide',clearRoster);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearRoster();});
+el('again').addEventListener('click',clearRoster);
+rosterButton.addEventListener('click',async()=>{
+ clearRoster();const epoch=rosterEpoch;rosterButton.disabled=true;rosterStatus.textContent='Checking authenticated, read-only roster…';
+ try{
+   const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'read-only-roster'},credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(90000)});
+   const j=await r.json();if(epoch!==rosterEpoch)return;if(!r.ok)throw Error(j.error||'Roster review unavailable.');
+   if(j.readOnly!==true||j.databaseEnabled!==false||!Array.isArray(j.rows)||j.count!==j.rows.length)throw Error('Unexpected roster response.');
+   for(const row of j.rows){const li=document.createElement('li');li.textContent=row.name+' — '+(row.program||'No program')+' — '+row.status;rosterList.append(li);}
+   rosterStatus.textContent='Live client records: '+j.count+'. Read-only check passed. Compare privately with your original roster. No records changed.';
+   rosterClear.hidden=false;rosterTimer=setTimeout(clearRoster,60000);
+ }catch(e){if(epoch===rosterEpoch)rosterStatus.textContent=e.message||'Roster review unavailable.';}finally{rosterButton.disabled=false;}
+});
 el('permissions').addEventListener('click',async()=>{
  const b=el('permissions'),out=el('permissionResult');b.disabled=true;out.textContent='Checking read-only workspace metadata…';
  try{const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'permission-check'},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',signal:AbortSignal.timeout(40000)});const j=await r.json();if(!r.ok)throw Error(j.error||'Permission check unavailable.');
