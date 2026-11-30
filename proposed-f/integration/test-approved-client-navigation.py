@@ -34,35 +34,56 @@ try:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(headless=True,chromium_sandbox=True,**({'channel':'chrome'} if os.environ.get('ICARE_BROWSER_CHANNEL')=='chrome' else {}))
   try:
-   page=browser.new_page(viewport={'width':1600,'height':1100},bypass_csp=False,service_workers='block')
-   page.set_default_timeout(15000)
-   page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(url) else r.abort())
-   page.goto(url)
-   page.select_option('#view','single')
-   page.select_option('#role','coach')
    for mode in ['light','dark']:
     for device in ['1440,1080','768,1024','390,844']:
-     page.select_option('#mode',mode)
-     page.select_option('#device',device)
-     page.select_option('#route','clients')
-     frame=page.frame_locator('iframe').first.frame_locator('#mod')
-     directory=frame.locator('.contacts-directory')
-     directory.wait_for(state='visible')
-     # Use the original directory and original client link, not a replacement view.
-     # The approved comparison is already a fictional-data application.
-     link=directory.locator('.ws-client-link').first
-     assert link.count()==1
-     link.click()
-     workspace=frame.locator('.ws-content')
-     workspace.wait_for(state='visible')
-     nav=frame.locator('.ws-modules')
-     nav.wait_for(state='visible')
-     for module in ['overview','contact','calendar','notes','resources','progress','training','forms','photos','privacy','timeline']:
-      nav.locator('button[data-action="wsModule:'+module+'"]').click()
-      workspace.wait_for(state='visible')
-      assert workspace.inner_text().strip(),(mode,device,module)
-      assert nav.locator('[aria-current=page]').get_attribute('data-action')=='wsModule:'+module
-     print('PASS approved fictional coach client navigation',mode,device,flush=True)
+     print('START approved fictional coach navigation',mode,device,flush=True)
+     # Each case starts from a new document: the comparison controls replace
+     # outer and inner srcdoc frames asynchronously. Do not click a stale frame.
+     page=browser.new_page(viewport={'width':1600,'height':1100},bypass_csp=False,service_workers='block')
+     try:
+      page.set_default_timeout(15000)
+      page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(url) else r.abort())
+      page.goto(url)
+      page.select_option('#view','single')
+      page.select_option('#role','coach')
+      page.select_option('#mode',mode)
+      page.select_option('#device',device)
+      page.select_option('#route','clients')
+      frame=page.frame_locator('iframe').first.frame_locator('#mod')
+      directory=frame.locator('.contacts-directory')
+      directory.wait_for(state='visible')
+      # The locked reference uses delayed decorators (up to 500 ms).
+      # Wait for the final mounted document and fonts before real pointer input.
+      directory.evaluate("""async e=>{
+       if(e.ownerDocument.fonts) await e.ownerDocument.fonts.ready;
+       await new Promise(r=>e.ownerDocument.defaultView.setTimeout(r,900));
+      }""")
+      directory.wait_for(state='visible')
+      link=directory.locator('.ws-client-link').first
+      assert link.count()==1
+      workspace=frame.locator('.ws-content')
+      nav=frame.locator('.ws-modules')
+      try:
+       link.click()
+       workspace.wait_for(state='visible')
+       nav.wait_for(state='visible')
+       for module in ['overview','contact','calendar','notes','resources','progress','training','forms','photos','privacy','timeline']:
+        nav.locator('button[data-action="wsModule:'+module+'"]').click()
+        workspace.wait_for(state='visible')
+        assert workspace.inner_text().strip(),(mode,device,module)
+        assert nav.locator('[aria-current=page]').get_attribute('data-action')=='wsModule:'+module
+      except Exception:
+       # Diagnostic structure only. No contents, credentials or URLs.
+       print('NAVIGATION_DIAGNOSTIC',mode,device,frame.locator('body').evaluate("""e=>({
+        viewport:e.ownerDocument.defaultView.innerWidth,
+        directory:!!e.querySelector('.contacts-directory'),
+        workspace:!!e.querySelector('.ws-content'),
+        locked:e.classList.contains('vault-locked'),
+        editorOpen:!!e.querySelector('#editorDialog[open]')
+       })"""),flush=True)
+       raise
+      print('PASS approved fictional coach client navigation',mode,device,flush=True)
+     finally:page.close()
   finally:browser.close()
 finally:
  server.shutdown();server.server_close();thread.join(timeout=5)
