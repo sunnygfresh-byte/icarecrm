@@ -1,0 +1,191 @@
+name: Proposal F phase 4-5 consolidated release review
+on:
+  push:
+    branches: [v4-phase4-5-consolidated-review]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  emulator-validation:
+    if: github.ref == 'refs/heads/v4-phase4-5-consolidated-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: proposed-f
+    env:
+      CI: 'true'
+      FIREBASE_CLI_DISABLE_USAGE_REPORTING: 'true'
+      ICARE_BROWSER_CHANNEL: 'chrome'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test dependencies only
+        run: npm install --no-audit --no-fund
+      - name: Existing controller and authorization unit tests
+        run: npm test
+      - name: Read-only release preflight regression checks (mock network)
+        if: github.ref == 'refs/heads/v4-phase4-5-consolidated-review'
+        run: node --test release-preflight/preflight.test.mjs release-preflight/infrastructure-report.test.mjs
+      - name: Firestore emulator rules enforcement
+        run: |
+          npm run test:rules
+          npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only firestore 'node --test authorization/tests/module-rules.test.mjs'
+      - name: Synthetic legacy workspace atomic edit and conflict tests
+        if: github.ref == 'refs/heads/v4-phase4-5-consolidated-review'
+        env:
+          ICARE_SYNTHETIC_SNAPSHOT: ${{ runner.temp }}/icare-synthetic-snapshot.json
+        run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only firestore 'node --test integration/legacy-transaction.emulator.test.mjs'
+      - name: Build existing loopback browser harness
+        run: npm run build
+      - name: Install Playwright and verify runner Chrome sandbox
+        run: |
+          python -m pip install playwright==1.51.0
+          test -x /opt/google/chrome/chrome
+          /opt/google/chrome/chrome --version
+          test "$(id -u)" -ne 0
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch(channel='chrome', headless=True, chromium_sandbox=True)
+              try:
+                  page = browser.new_page(bypass_csp=False)
+                  page.goto('chrome://sandbox')
+                  page.wait_for_function("document.body.innerText.toLowerCase().includes('adequately sandboxed.')")
+                  report = page.locator('body').inner_text()
+                  print(report)
+                  rows = page.locator('tr').evaluate_all("""elements => elements.map(row =>
+                      Array.from(row.cells, cell => cell.innerText.trim()))""")
+                  def verify_status(rows, report):
+                      status = {}
+                      for row in rows:
+                          if len(row) == 2:
+                              key, value = (' '.join(part.split()).casefold() for part in row)
+                              if key in status:
+                                  raise ValueError('Duplicate sandbox status: ' + key)
+                              status[key] = value
+                      # Modern Chrome uses one Layer 1 row. Only use the older labels
+                      # if the modern row is absent; an explicit None must fail.
+                      if 'layer 1 sandbox' in status:
+                          layer1 = status['layer 1 sandbox'] in ('namespace', 'suid')
+                      else:
+                          layer1 = any(status.get(key) == 'yes' for key in
+                                       ('namespace sandbox', 'suid sandbox'))
+                      overall = {line.strip().casefold() for line in report.splitlines()}
+                      return (layer1 and status.get('seccomp-bpf sandbox') == 'yes'
+                              and 'you are adequately sandboxed.' in overall
+                              and 'you are not adequately sandboxed.' not in overall)
+                  # Test the parser against both report formats and unsafe negative cases.
+                  good = 'You are adequately sandboxed.'
+                  seccomp = [['Seccomp-BPF sandbox', 'Yes']]
+                  assert verify_status([['Layer 1 Sandbox', 'Namespace']] + seccomp, good)
+                  assert verify_status([['Layer 1 Sandbox', 'SUID']] + seccomp, good)
+                  assert verify_status([['Namespace Sandbox', 'Yes']] + seccomp, good)
+                  assert verify_status([['SUID Sandbox', 'Yes']] + seccomp, good)
+                  assert not verify_status([['Layer 1 Sandbox', 'None'], ['SUID Sandbox', 'Yes']] + seccomp, good)
+                  assert not verify_status([['Layer 1 Sandbox', 'Namespace'], ['Seccomp-BPF sandbox', 'No']], good)
+                  assert not verify_status([['Layer 1 Sandbox', 'Namespace'], ['Seccomp-BPF sandbox supports TSYNC', 'Yes']], good)
+                  assert not verify_status([['Layer 1 Sandbox', 'Namespace']] + seccomp, 'You are NOT adequately sandboxed.')
+                  assert not verify_status([['Layer 1 Sandbox', 'Namespace']] + seccomp, '')
+                  assert verify_status(rows, report), 'Chrome sandbox status missing or inadequate'
+                  print('PASS: Chrome sandbox verified; all nine parser regression cases passed.')
+              finally:
+                  browser.close()
+          PY
+      - name: Verify locked Proposal F artifact and browser layout
+        working-directory: .
+        run: |
+          node build-pages.mjs
+          python proposed-f/revision12/test-preview.py public/index.html
+      - name: Render persisted synthetic workspace in locked coach screens
+        if: github.ref == 'refs/heads/v4-phase4-5-consolidated-review'
+        working-directory: .
+        env:
+          ICARE_SYNTHETIC_SNAPSHOT: ${{ runner.temp }}/icare-synthetic-snapshot.json
+        run: python proposed-f/integration/test-approved-client-navigation.py
+      - name: Authenticated synthetic coach workspace browser persistence
+        if: github.ref == 'refs/heads/v4-phase4-5-consolidated-review'
+        env:
+          ICARE_SYNTHETIC_SNAPSHOT: ${{ runner.temp }}/icare-synthetic-snapshot.json
+        run: |
+          npx --no-install esbuild integration/coach-emulator/main.mjs --bundle --platform=browser --format=esm --outfile=integration/coach-emulator/bundle.js
+          npx --no-install firebase emulators:exec --project demo-icare-v4 --config integration/coach-emulator/firebase.json --only auth,firestore 'node integration/coach-emulator/seed.mjs && python integration/coach-emulator/browser_test.py'
+      - name: Real emulator authentication and two-way browser synchronization
+        run: |
+          npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore 'node sync/seed.mjs && python sync/tests/browser_e2e.py'
+      - name: Test composed namespaced rules against legacy synthetic workspace
+        run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only firestore 'node --test integration/release-batch/namespace-isolation.test.mjs'
+      - name: Verify isolated two-client isolation matrix
+        run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only firestore 'node --test authorization/tests/client-isolation-review.test.mjs'
+      - name: Build native client module bridge
+        run: npx --no-install esbuild integration/client-emulator/main.mjs --bundle --platform=browser --format=esm --outfile=integration/client-emulator/bundle.js
+      - name: Verify native client profile and supported module workflows
+        run: |
+          npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore 'node sync/seed.mjs && python integration/client-emulator/browser_test.py'
+          npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore 'node sync/seed.mjs && python integration/client-emulator/module_browser_test.py'
+      - name: Verify native client and coach harness cross-portal synchronization
+        run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore 'node sync/seed.mjs && python integration/release-batch/cross_portal_test.py'
+      - name: Validate offline media backup coverage evidence
+        run: node --test integration/release-batch/media-coverage.test.mjs
+      - name: Record successful scope
+        run: |
+          echo 'Passed isolated emulator tests only. No production configuration, credentials, client records, or deployment used.' >> "$GITHUB_STEP_SUMMARY"
+  visual-validation:
+    if: github.ref == 'refs/heads/v4-phase4-5-consolidated-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ICARE_BROWSER_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.51.0
+      - run: node --test proposed-f/integration/coach-roster-read.test.mjs proposed-f/integration/client-profile-projection.test.mjs proposed-f/integration/client-module-projection.test.mjs proposed-f/integration/client-media-review.test.mjs proposed-f/integration/directory-page.test.mjs proposed-f/integration/offline-coach-edit.test.mjs
+      - run: node build-pages.mjs
+      - run: python proposed-f/integration/test-read-only-directory.py
+      - run: python proposed-f/integration/test-review-layout.py
+      - run: python proposed-f/integration/test-approved-client-navigation.py
+  consolidated-checkpoint:
+    if: ${{ always() && github.ref == 'refs/heads/v4-phase4-5-consolidated-review' }}
+    needs: [emulator-validation, visual-validation]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Report one staging verdict
+        env:
+          EMULATOR_RESULT: ${{ needs.emulator-validation.result }}
+          VISUAL_RESULT: ${{ needs.visual-validation.result }}
+        run: |
+          {
+            echo '## Consolidated Proposal F staging checkpoint'
+            echo ''
+            echo "Commit: $GITHUB_SHA"
+            echo ''
+            echo '| Test suite | Result |'
+            echo '|---|---|'
+            echo "| Authenticated synthetic persistence, permissions, uploads and synchronization | $EMULATOR_RESULT |"
+            echo "| Read-only review, locked design, responsive navigation and projection | $VISUAL_RESULT |"
+            echo ''
+            echo 'A green result confirms synthetic tests only. Live account isolation, production rules, native coach V4 parity, nutrition, actual media backup coverage, consent approval, and launch authorization remain separate gates.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$EMULATOR_RESULT" = success
+          test "$VISUAL_RESULT" = success
