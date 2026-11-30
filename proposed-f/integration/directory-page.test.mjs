@@ -59,3 +59,19 @@ test('module navigation checks session, reference and allowlist before selected 
  for(const [u,c,s,status] of [[path+'&module=constructor',cookie,'same-origin',400],[path+'&module=notes&module=training',cookie,'same-origin',400],[url+'&module=notes',cookie,'same-origin',400],[path+'&module=notes','','same-origin',303],[path+'&module=notes',cookie,'cross-site',403],[url+'&profiles=1&profile='+'0'.repeat(64)+'&module=notes',cookie,'same-origin',404]])assert.equal((await handleAuth(req(u,c,s),env,{...deps,profileReader})).status,status);
  assert.equal(calls,1);
 });
+
+test('media route requires the verified coach, selected client and opaque file reference',async()=>{
+ const d=await handleAuth(req(url+'&profiles=1'),env,deps);
+ const reference=(await d.text()).match(/&amp;profile=([a-f0-9]{64})/)[1],path=url+'&profiles=1&profile='+reference+'&module=media';
+ let calls=0;
+ const file='b'.repeat(64);
+ const mediaReader=async(r,e,id,f)=>{calls++;assert.equal(id,'test-0');return f?{bytes:new Uint8Array([1,2,3]),mime:'application/pdf',filename:'test.pdf'}:{profile:{name:'Selected'},module:'media',records:[{title:'File',fields:[],fileRef:file}]};};
+ const view=await handleAuth(req(path),env,{...deps,mediaReader});assert.equal(view.status,200);assert.match(await view.text(),/Download private file/);
+ const download=await handleAuth(req(path+'&file='+file),env,{...deps,mediaReader});assert.equal(download.status,200);assert.equal(download.headers.get('Content-Type'),'application/octet-stream');assert.match(download.headers.get('Cache-Control'),/no-store/);
+ for(const [u,c,s,status] of [[path+'&file='+file,'','same-origin',303],[path+'&file=bad',cookie,'same-origin',400],[path+'&file='+file,cookie,'cross-site',403]])assert.equal((await handleAuth(req(u,c,s),env,{...deps,mediaReader})).status,status);
+ assert.equal(calls,2);
+});
+test('direct workspace entry is opt-in and retains normal release checks',async()=>{
+ const r=await handleAuth(req('https://test.icarecrm.pages.dev/api/auth?open=workspace'),env,deps);assert.equal(r.status,303);assert.equal(r.headers.get('Location'),'/api/auth?directory=light&profiles=1');
+ const anonymous=await handleAuth(req('https://test.icarecrm.pages.dev/api/auth?open=workspace',''),env,deps);assert.equal(anonymous.status,200);assert.match(await anonymous.text(),/Verify your coach account/);
+});

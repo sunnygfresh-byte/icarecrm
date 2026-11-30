@@ -3,6 +3,7 @@ import { authorize } from '../../lib/pages-cloudinary.mjs';
 import { readManifest, decodeWorkspace } from '../../firebase-sync.mjs';
 import { projectClientProfile } from './client-profile-projection.mjs';
 import {validReviewModule} from './client-module-projection.mjs';
+import {readMediaProjection} from './client-media-review.mjs';
 const project = 'icare-crm';
 const safeId = /^[A-Za-z0-9_-]{1,128}$/;
 const statuses = new Set(['Lead','Onboarding','Active','Paused','Completed']);
@@ -62,5 +63,16 @@ export function createCoachProfileReader(options={}) {
     roster(state); // Verify every client ID is unique before selecting a profile.
     return projectClientProfile(state,clientId,module);
   };
+}
+export function createCoachMediaReader(options={}){
+ const read=createWorkspaceReader(options);
+ return async(request,env,clientId,fileRef=null)=>{
+   const state=await read(request,env);roster(state);
+   const p=projectClientProfile(state,clientId);if(!p)return null;
+   const token=request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/)?.[1];
+   if(!token)invalid();
+   const result=await readMediaProjection(state,clientId,token,fileRef,{request,env,cloudDownload:options.cloudDownload});
+   return fileRef===null?{profile:{name:p.profile.name,status:p.profile.status},module:'media',records:result}:result;
+ };
 }
 export const readCoachRoster = createCoachRosterReader();

@@ -1,5 +1,5 @@
 // Existing schema v1: selected client, selected module, server-side projection only.
-export const moduleNames=Object.freeze({events:'Calendar',notes:'Notes',resources:'Resources & attachments',progress:'Progress',forms:'Journey forms',training:'Training logs'});
+export const moduleNames=Object.freeze({events:'Calendar',notes:'Notes',resources:'Resources & attachments',progress:'Progress',forms:'Journey forms',training:'Training logs',media:'Photos & files'});
 export const validReviewModule=k=>typeof k==='string'&&Object.hasOwn(moduleNames,k);
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const scalar=v=>v===null||typeof v==='string'||typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v));
@@ -19,7 +19,7 @@ function values(row,map){
 }
 function scalarEntries(row){if(!object(row))fail();return Object.entries(row).map(([k,v])=>{if(!scalar(v))fail();return [trainingLabel(k),v];});}
 export function projectModule(state,clientId,module){
- if(!validReviewModule(module))fail();
+ if(!validReviewModule(module)||module==='media')fail();
  if(module==='training'){
    if(!Object.hasOwn(state.training,clientId))return [];
    const t=state.training[clientId];if(!object(t)||!object(t.logs)||!object(t.assess))fail();
