@@ -13,6 +13,7 @@ on:
       - 'functions/api/auth.js'
       - 'proposed-f/integration/test-read-only-directory.py'
       - 'proposed-f/integration/test-review-layout.py'
+      - 'proposed-f/integration/test-approved-client-navigation.py'
       - '.github/workflows/proposal-f-directory-review.yml'
   pull_request:
     branches: [v4-proposed-f]
@@ -27,6 +28,7 @@ on:
       - 'functions/api/auth.js'
       - 'proposed-f/integration/test-read-only-directory.py'
       - 'proposed-f/integration/test-review-layout.py'
+      - 'proposed-f/integration/test-approved-client-navigation.py'
       - '.github/workflows/proposal-f-directory-review.yml'
 permissions:
   contents: read
@@ -53,3 +55,4 @@ jobs:
       - run: node build-pages.mjs
       - run: python proposed-f/integration/test-read-only-directory.py
       - run: python proposed-f/integration/test-review-layout.py
+      - run: python proposed-f/integration/test-approved-client-navigation.py
