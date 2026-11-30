@@ -1,0 +1,25 @@
+name: Proposal F native client profile review
+on:
+  push:
+    branches: [v4-client-portal-integration-review]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  profile-contract:
+    if: github.ref == 'refs/heads/v4-client-portal-integration-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify and materialize unchanged approved design
+        run: node build-pages.mjs
+      - name: Verify client-scoped data boundary and native profile contract
+        run: node --test proposed-f/integration/client-portal/native-profile-binding.test.mjs
+      - name: Record narrow review scope
+        run: echo 'Projection and native form contract only. No hosted client portal wiring, live access, browser acceptance, database changes or deployment approval.' >> "$GITHUB_STEP_SUMMARY"
