@@ -23,6 +23,7 @@ function render(session,rows,target){
  frame.style.visibility='hidden';frame.src='/approved-client.html';
 }
 window.__icareOwnProfile=()=>own?structuredClone(own):null;
+window.__icareProfileLoading=source=>{if(source===frame.contentWindow)frame.style.visibility='hidden';};
 window.__icareProfileReady=(source,cid)=>{
  if(!own||cid!==own.clientId)return;
  try{
