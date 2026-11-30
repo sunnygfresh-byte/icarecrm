@@ -1,0 +1,74 @@
+from playwright.sync_api import sync_playwright,expect
+from urllib.request import urlopen
+import os,subprocess,time
+assert os.environ.get('FIRESTORE_EMULATOR_HOST')=='127.0.0.1:8080'
+assert os.environ.get('FIREBASE_AUTH_EMULATOR_HOST')=='127.0.0.1:9099'
+base='http://127.0.0.1:4175/'
+server=subprocess.Popen(['node','integration/coach-emulator/serve.mjs'])
+try:
+ for _ in range(50):
+  try:
+   with urlopen(base,timeout=1):break
+  except OSError:time.sleep(.2)
+ else:raise RuntimeError('Server unavailable')
+ with sync_playwright() as p:
+  b=p.chromium.launch(channel='chrome',headless=True,chromium_sandbox=True)
+  pages=[]
+  for width in [1440,390,768]:
+   c=b.new_context(viewport={'width':width,'height':1000},bypass_csp=False,service_workers='block')
+   c.route('**/*',lambda r:r.continue_() if r.request.url.startswith((base,'http://127.0.0.1:9099/','http://127.0.0.1:8080/')) else r.abort())
+   pages.append(c.new_page())
+  a,d,denied=pages
+  def login(page,email):
+   page.goto(base)
+   page.locator('#login [name=email]').fill(email)
+   page.locator('#login [name=password]').fill('DemoOnly-123456')
+   page.locator('#login button').click()
+  login(denied,'client@example.test')
+  expect(denied.locator('#status')).to_have_text('Coach access denied',timeout=30000)
+  expect(denied.locator('#workspace')).to_be_hidden()
+  for page in [a,d]:
+   login(page,'coach@example.test')
+   expect(page.locator('#status')).to_have_text('Saved records confirmed',timeout=30000)
+  a.locator('[name=phone]').fill('555-0199')
+  a.locator('form[data-record=a] button').click()
+  expect(a.locator('#status')).to_have_text('Saved and confirmed',timeout=30000)
+  expect(d.locator('[name=phone]')).to_have_value('555-0199',timeout=30000)
+  d.locator('[name=phone]').fill('555-0188')
+  a.locator('[name=phone]').fill('555-0177')
+  a.locator('form[data-record=a] button').click()
+  expect(a.locator('#status')).to_have_text('Saved and confirmed',timeout=30000)
+  expect(d.locator('#status')).to_contain_text('New saved revision',timeout=30000)
+  d.locator('form[data-record=a] button').click()
+  expect(d.locator('#status')).to_contain_text('Conflict',timeout=30000)
+  d.locator('#refresh').click()
+  expect(d.locator('[name=phone]')).to_have_value('555-0177',timeout=30000)
+  a.locator('#module').select_option('notes')
+  form=a.locator('form[data-record=new]')
+  form.locator('[name=title]').fill('Browser saved synthetic note')
+  form.locator('[name=body]').fill('Saved through authenticated coach UI')
+  form.locator('[name=category]').fill('General')
+  form.locator('button').click()
+  expect(a.locator('#status')).to_have_text('Saved and confirmed',timeout=30000)
+  d.locator('#module').select_option('notes')
+  expect(d.get_by_role('heading',name='Browser saved synthetic note')).to_be_visible(timeout=30000)
+  a.locator('#module').select_option('resources')
+  attach=a.locator('form').filter(has_text='Attach to Browser saved synthetic note')
+  attach.locator('input').set_input_files({'name':'browser-test.pdf','mimeType':'application/pdf','buffer':b'%PDF-1.4 synthetic'})
+  attach.locator('button').click()
+  expect(a.locator('#status')).to_have_text('Saved and confirmed',timeout=30000)
+  d.locator('#module').select_option('resources')
+  expect(d.get_by_role('heading',name='browser-test.pdf')).to_be_visible(timeout=30000)
+  d.locator('#client').select_option('b')
+  expect(d.get_by_role('heading',name='browser-test.pdf')).to_have_count(0)
+  d.locator('#themeToggle').click()
+  expect(d.locator('html')).to_have_attribute('data-mode','dark')
+  d.locator('#logout').click()
+  expect(d.locator('#workspace')).to_be_hidden()
+  expect(d.locator('#view')).to_be_empty()
+  b.close()
+  print('PASS authenticated coach UI, committed edits, second session, stale draft conflict, attachments, cross-client view isolation, sign out',flush=True)
+finally:
+ server.terminate()
+ try:server.wait(timeout=5)
+ except subprocess.TimeoutExpired:server.kill();server.wait()

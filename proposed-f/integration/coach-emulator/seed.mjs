@@ -1,0 +1,14 @@
+import {initializeApp} from 'firebase-admin/app';
+import {getAuth} from 'firebase-admin/auth';
+import {getFirestore,FieldValue} from 'firebase-admin/firestore';
+import {readFileSync} from 'node:fs';
+import {encodeWorkspace} from '../../../firebase-sync.mjs';
+if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw Error('Loopback only');
+const original=readFileSync(new URL('../../../firestore.rules',import.meta.url),'utf8').replace('REPLACE_WITH_COACH_AUTH_UID','synthetic-coach');
+if(readFileSync(new URL('./firestore.rules',import.meta.url),'utf8')!==original)throw Error('Synthetic rules drift');
+const app=initializeApp({projectId:'demo-icare-v4'}),auth=getAuth(app),db=getFirestore(app);
+for(const [uid,email] of [['synthetic-coach','coach@example.test'],['synthetic-client','client@example.test']])await auth.createUser({uid,email,password:'DemoOnly-123456',emailVerified:true});
+const snapshot=JSON.parse(readFileSync(process.env.ICARE_SYNTHETIC_SNAPSHOT,'utf8'));
+if(snapshot.format!=='synthetic-test-v1'||JSON.stringify(snapshot.state.clients.map(c=>[c.id,c.name]))!==JSON.stringify([['a','Synthetic A'],['b','Synthetic B']]))throw Error('Synthetic fixture required');
+const e=encodeWorkspace(snapshot.state),root=db.doc('users/synthetic-coach/crm/current'),revision='seed-r1';
+await db.runTransaction(async tx=>{if((await tx.get(root)).exists)throw Error('Refuse to overwrite existing emulator workspace');e.chunks.forEach((bytes,i)=>tx.create(root.collection('chunks').doc(String(i)),{revision,payload:Buffer.from(bytes)}));tx.create(root,{revision,format:1,count:e.chunks.length,byteLength:e.byteLength,updatedAt:FieldValue.serverTimestamp()});});
