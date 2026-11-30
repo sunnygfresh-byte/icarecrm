@@ -1,13 +1,15 @@
 // Server-side read-only profile projection for the existing CRM schema v1.
 // No migration, defaults written to storage, URLs, attachment payloads or cloud credentials.
 // UI integration is intentionally separate from the locked Proposal F design.
+import {projectModule,validReviewModule} from './client-module-projection.mjs';
 const safeId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(s)&&!['__proto__','constructor','prototype'].includes(s);
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const fields=['name','email','phone','program','goal','startDate','endDate','status','health','support','photoConsent','address','unit','city','province','postalCode','country','homePhone','workPhone','workEmail','company','occupation','instagram','facebook','linkedin','otherSocial','preferredContact','contactNotes'];
 const required=new Set(['name','email','phone','program','goal','startDate','status','health','support','photoConsent']);
 const lists=['events','notes','resources','progress','forms'];
 function invalid(){throw Error('Existing client profile is unavailable or incompatible.');}
-export function projectClientProfile(state,clientId){
+export function projectClientProfile(state,clientId,module=null){
+  if(module!==null&&!validReviewModule(module))invalid();
   if(!object(state)||state.schemaVersion!==1||!safeId(clientId)||!Array.isArray(state.clients)||!object(state.training))invalid();
   const clients=new Set();
   for(const c of state.clients){if(!object(c)||!safeId(c.id)||clients.has(c.id))invalid();clients.add(c.id);}
@@ -42,5 +44,5 @@ export function projectClientProfile(state,clientId){
       if(['Complete','Modified'].includes(log.status))sessionsRecorded++;
     }
   }
-  return {profile,counts,sessionsRecorded};
+  return module===null?{profile,counts,sessionsRecorded}:{profile:{name:profile.name,status:profile.status},module,records:projectModule(state,clientId,module)};
 }

@@ -1,5 +1,6 @@
 // Isolated, coach-only read-only review. Reuses verified directory tokens.
 // Profile-specific visual parity is not asserted yet. No live editing or media payloads.
+import {moduleNames,validReviewModule} from './client-module-projection.mjs';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const refPattern=/^[a-f0-9]{64}$/;
 export async function profileReferences(rows,token){
@@ -13,7 +14,9 @@ export async function profileReferences(rows,token){
   }
   return map;
 }
-export function renderProfileReview(data){
+export function renderProfileReview(data,context=null){
+  if(context&&(!validProfileReference(context.reference)||!['light','dark'].includes(context.mode)))throw Error('Invalid context');
+  if(data?.module)return renderModuleReview(data,context);
   const p=data?.profile,c=data?.counts,n=data?.sessionsRecorded;
   if(!p||!c||typeof p.name!=='string'||!p.name.trim()||!Number.isSafeInteger(n)||n<0)throw Error('Invalid profile');
   const metrics=[['Calendar',c.events],['Notes',c.notes],['Resources',c.resources],['Progress',c.progress],['Forms',c.forms],['Recorded training sessions',n]];
@@ -22,6 +25,22 @@ export function renderProfileReview(data){
   const fields=[['Email',p.email],['Mobile',p.phone],['Preferred contact',p.preferredContact]];
   for(const [,v] of [...details,...fields])if(v!==undefined&&typeof v!=='string')throw Error('Invalid profile field');
   const card=(title,values)=>'<article class="panel contact-card"><div class="contact-head"><div><h3 class="ws-client-link">'+esc(title)+'</h3></div></div><dl class="profile-fields">'+values.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v===undefined||v===''?'Not recorded':v)+'</dd></div>').join('')+'</dl></article>';
-  return '<section class="contacts-directory" aria-label="Client profile read only"><div class="titleline"><div><div class="eyebrow">Client workspace</div><h2>'+esc(p.name)+'</h2><p class="muted">Read-only profile review · '+esc(p.status)+'</p></div></div><div class="contact-grid">'+card('Program & goals',details)+card('Contact information',fields)+card('Saved client records',metrics)+'</div><p class="review-caption">Record counts only. Individual module contents, photos, attachments and editing are not enabled in this review.</p></section>';
+  return '<section class="contacts-directory" aria-label="Client profile read only"><div class="titleline"><div><div class="eyebrow">Client workspace</div><h2>'+esc(p.name)+'</h2><p class="muted">Read-only profile review · '+esc(p.status)+'</p></div></div><div class="contact-grid">'+card('Program & goals',details)+card('Contact information',fields)+card('Saved client records',metrics)+'</div><p class="review-caption">'+(context?'Select a module below to review its saved records. Photos, file downloads and editing remain disabled.':'Record counts only.')+'</p>'+(context?moduleNavigation(context):'')+'</section>';
 }
 export function validProfileReference(value){return typeof value==='string'&&refPattern.test(value);}
+
+function moduleNavigation(context,active=null){
+ const base='/api/auth?directory='+context.mode+'&amp;profiles=1&amp;profile='+context.reference;
+ return '<nav class="review-bar" aria-label="Client modules"><a href="'+base+'"'+(active===null?' aria-current="page"':'')+'>Overview</a>'+Object.entries(moduleNames).map(([k,v])=>'<a href="'+base+'&amp;module='+k+'"'+(active===k?' aria-current="page"':'')+'>'+esc(v)+'</a>').join('')+'</nav>';
+}
+function renderModuleReview(data,context){
+ if(!context||!validReviewModule(data.module)||!Array.isArray(data.records)||typeof data.profile?.name!=='string')throw Error('Invalid module view');
+ const cards=data.records.map(r=>{
+  if(typeof r.title!=='string'||!Array.isArray(r.fields))throw Error('Invalid module record');
+  return '<article class="panel contact-card"><div class="contact-head"><div><h3 class="ws-client-link">'+esc(r.title)+'</h3></div></div><dl class="profile-fields">'+r.fields.map(pair=>{
+   if(!Array.isArray(pair)||pair.length!==2||typeof pair[0]!=='string'||(pair[1]!==null&&!['string','number','boolean'].includes(typeof pair[1])))throw Error('Invalid module field');
+   const v=pair[1];return '<div><dt>'+esc(pair[0])+'</dt><dd>'+esc(v===null||v===''?'Not recorded':typeof v==='boolean'?(v?'Yes':'No'):v)+'</dd></div>';
+  }).join('')+'</dl></article>';
+ });
+ return '<section class="contacts-directory" aria-label="Client module read only"><div class="titleline"><div><div class="eyebrow">'+esc(data.profile.name)+'</div><h2>'+esc(moduleNames[data.module])+'</h2><p class="muted">Saved records only · read-only staging review</p></div></div>'+moduleNavigation(context,data.module)+'<p class="muted smalltext">'+cards.length+' saved records</p><div class="contact-grid">'+(cards.join('')||'<p>No saved records in this module.</p>')+'</div><p class="review-caption">No editing, generated program calendar, media retrieval or file downloads in this review.</p></section>';
+}

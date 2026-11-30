@@ -5,8 +5,8 @@ import {renderProfileReview,validProfileReference} from './client-profile-page.m
 export function renderDirectoryPage(rows,mode,seconds,nonce,review=null) {
   if(!['light','dark'].includes(mode)||!Number.isInteger(seconds)||seconds<1||seconds>60||!(/^[a-f0-9]{48}$/).test(nonce))throw Error('Invalid review context');
   if(review?.profile&&!validProfileReference(review.reference))throw Error('Invalid profile reference');
-  const markup=review?.profile?renderProfileReview(review.profile):renderReadOnlyDirectory(rows,review?{references:review.references,mode}:null);
-  const suffix=review?'&amp;profiles=1'+(review.profile?'&amp;profile='+review.reference:''):'';
+  const markup=review?.profile?renderProfileReview(review.profile,{mode,reference:review.reference}):renderReadOnlyDirectory(rows,review?{references:review.references,mode}:null);
+  const suffix=review?'&amp;profiles=1'+(review.profile?'&amp;profile='+review.reference+(review.profile.module?'&amp;module='+review.profile.module:''):''):'';
   const back=review?.profile?'<a href="/api/auth?directory='+mode+'&amp;profiles=1">← Client directory</a>':'<a href="/api/auth">← Coach verification</a>';
   const other=mode==='light'?'dark':'light';
   const layout=`*{box-sizing:border-box}body{margin:0;padding:16px;min-width:0}main{max-width:1120px;margin:0 auto;min-width:0}.review-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 0 24px;padding:0}.review-bar a{color:inherit;text-underline-offset:4px;display:inline-flex;align-items:center;min-height:48px;padding:8px}.review-bar a:focus-visible{outline:2px solid currentColor;outline-offset:2px}.review-caption{font-size:12px;margin:0 0 16px;overflow-wrap:anywhere}.contacts-directory,.contact-card,.contact-grid,.contact-head{min-width:0;max-width:100%}.contact-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}.contact-head>div{min-width:0}.contact-card h3{margin:0 0 8px}.ws-client-link{overflow-wrap:anywhere}.chips{flex-wrap:wrap}@media(max-width:760px){.contact-grid{grid-template-columns:1fr}}@media(min-width:801px){body{padding:24px}}`;

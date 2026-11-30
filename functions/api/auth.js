@@ -8,6 +8,7 @@ import { mediaCanary } from '../../proposed-f/release-preflight/media-canary.mjs
 import { createCoachRosterReader, createCoachProfileReader } from '../../proposed-f/integration/coach-roster-read.mjs';
 import { renderDirectoryPage } from '../../proposed-f/integration/directory-page.mjs';
 import {profileReferences,validProfileReference} from '../../proposed-f/integration/client-profile-page.mjs';
+import {validReviewModule} from '../../proposed-f/integration/client-module-projection.mjs';
 const previewProfileReader=createCoachProfileReader({fetcher:(url,options)=>fetch(url,{...options,redirect:'manual'})});
 const previewRosterReader = createCoachRosterReader({fetcher:(url,options)=>fetch(url,{...options,redirect:'manual'})});
 
@@ -128,7 +129,8 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
     if(!/^[a-z0-9-]+\.icarecrm\.pages\.dev$/.test(url.hostname))return deny('Directory review is restricted to staging.',403);
     if(!['same-origin','none',null].includes(request.headers.get('Sec-Fetch-Site')))return deny('Same-origin directory review only.',403);
     if(!['light','dark'].includes(mode)||url.searchParams.getAll('directory').length!==1)return deny('Invalid directory appearance.',400);
-    const profiles=url.searchParams.has('profiles'), reference=url.searchParams.get('profile');
+    const profiles=url.searchParams.has('profiles'), reference=url.searchParams.get('profile'), module=url.searchParams.get('module');
+    if(url.searchParams.has('module')&&(!profiles||!reference||url.searchParams.getAll('module').length!==1||!validReviewModule(module)))return deny('Invalid module review request.',400);
     if((profiles&&(url.searchParams.getAll('profiles').length!==1||url.searchParams.get('profiles')!=='1'))||(url.searchParams.has('profile')&&(!profiles||url.searchParams.getAll('profile').length!==1||!validProfileReference(reference))))return deny('Invalid profile review request.',400);
     if(!active)return new Response(null,{status:303,headers:{Location:'/api/auth','Cache-Control':'no-store'}});
     try{
@@ -143,8 +145,9 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
         if(reference){
           const match=[...references].find(([,ref])=>ref===reference);
           if(!match)return deny('Client profile not available.',404);
-          const profile=await profileReader(internal,env,match[0]);
+          const profile=await profileReader(internal,env,match[0],module);
           if(!profile)return deny('Client profile not available.',404);
+          if((module!==null&&profile.module!==module)||(module===null&&profile.module!==undefined))throw Error('Unexpected profile projection');
           review={profile,reference};
         }
       }

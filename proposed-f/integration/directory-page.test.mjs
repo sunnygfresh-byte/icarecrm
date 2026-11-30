@@ -47,3 +47,15 @@ test('profile navigation is separately enabled, opaque, read-only and scoped',as
  }
  assert.equal(called,1);
 });
+
+test('module navigation checks session, reference and allowlist before selected module read',async()=>{
+ const d=await handleAuth(req(url+'&profiles=1'),env,deps);
+ const reference=(await d.text()).match(/&amp;profile=([a-f0-9]{64})/)[1];
+ const path=url+'&profiles=1&profile='+reference;
+ let calls=0;
+ const profileReader=async(r,e,id,module)=>{calls++;assert.equal(id,'test-0');assert.equal(module,'notes');assert.equal(r.method,'GET');return {profile:{name:'Selected',status:'Active'},module,records:[{title:'Saved note',fields:[['Note','<script>private</script>']]}]};};
+ const result=await handleAuth(req(path+'&module=notes'),env,{...deps,profileReader});
+ assert.equal(result.status,200);assert.match(await result.text(),/&lt;script&gt;private/);assert.match(result.headers.get('Content-Security-Policy'),/connect-src 'none'/);
+ for(const [u,c,s,status] of [[path+'&module=constructor',cookie,'same-origin',400],[path+'&module=notes&module=training',cookie,'same-origin',400],[url+'&module=notes',cookie,'same-origin',400],[path+'&module=notes','','same-origin',303],[path+'&module=notes',cookie,'cross-site',403],[url+'&profiles=1&profile='+'0'.repeat(64)+'&module=notes',cookie,'same-origin',404]])assert.equal((await handleAuth(req(u,c,s),env,{...deps,profileReader})).status,status);
+ assert.equal(calls,1);
+});

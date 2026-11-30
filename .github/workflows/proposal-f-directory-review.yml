@@ -7,6 +7,7 @@ on:
       - 'proposed-f/integration/directory-*.mjs'
       - 'proposed-f/integration/coach-roster-read*.mjs'
       - 'proposed-f/integration/client-profile-*.mjs'
+      - 'proposed-f/integration/client-module-*.mjs'
       - 'functions/api/auth.js'
       - 'proposed-f/integration/test-read-only-directory.py'
       - '.github/workflows/proposal-f-directory-review.yml'
@@ -17,6 +18,7 @@ on:
       - 'proposed-f/integration/directory-*.mjs'
       - 'proposed-f/integration/coach-roster-read*.mjs'
       - 'proposed-f/integration/client-profile-*.mjs'
+      - 'proposed-f/integration/client-module-*.mjs'
       - 'functions/api/auth.js'
       - 'proposed-f/integration/test-read-only-directory.py'
       - '.github/workflows/proposal-f-directory-review.yml'
@@ -41,6 +43,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.51.0
-      - run: node --test proposed-f/integration/coach-roster-read.test.mjs proposed-f/integration/client-profile-projection.test.mjs proposed-f/integration/directory-page.test.mjs
+      - run: node --test proposed-f/integration/coach-roster-read.test.mjs proposed-f/integration/client-profile-projection.test.mjs proposed-f/integration/client-module-projection.test.mjs proposed-f/integration/directory-page.test.mjs
       - run: node build-pages.mjs
       - run: python proposed-f/integration/test-read-only-directory.py

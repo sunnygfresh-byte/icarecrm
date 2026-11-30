@@ -2,6 +2,7 @@
 import { authorize } from '../../lib/pages-cloudinary.mjs';
 import { readManifest, decodeWorkspace } from '../../firebase-sync.mjs';
 import { projectClientProfile } from './client-profile-projection.mjs';
+import {validReviewModule} from './client-module-projection.mjs';
 const project = 'icare-crm';
 const safeId = /^[A-Za-z0-9_-]{1,128}$/;
 const statuses = new Set(['Lead','Onboarding','Active','Paused','Completed']);
@@ -54,11 +55,12 @@ export function createCoachRosterReader(options={}) {
 // No route is registered yet. The reader returns a projection for one verified coach's client.
 export function createCoachProfileReader(options={}) {
   const read=createWorkspaceReader(options);
-  return async (request,env,clientId)=>{
+  return async (request,env,clientId,module=null)=>{
+    if(module!==null&&!validReviewModule(module))invalid();
     if(typeof clientId!=='string'||clientId.length>100||!safeId.test(clientId)||denied.has(clientId))invalid();
     const state=await read(request,env);
     roster(state); // Verify every client ID is unique before selecting a profile.
-    return projectClientProfile(state,clientId);
+    return projectClientProfile(state,clientId,module);
   };
 }
 export const readCoachRoster = createCoachRosterReader();
