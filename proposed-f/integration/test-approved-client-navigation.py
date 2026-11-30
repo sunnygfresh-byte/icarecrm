@@ -30,6 +30,55 @@ class Handler(BaseHTTPRequestHandler):
 server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
 thread=Thread(target=server.serve_forever,daemon=True);thread.start()
 url=f'http://127.0.0.1:{server.server_port}/'
+# The comparison shell centers/scales a sandboxed iframe which contains a
+# second iframe. Resolve actual browser hit targets through both frame boundaries.
+# Do not dispatch a synthetic click, force a click, modify CSS, or disable security.
+HIT_TEST="""selector=>{
+ const outer=document.querySelector('#stage iframe');
+ const od=outer?.contentDocument;
+ const inner=od?.querySelector('#mod');
+ const d=inner?.contentDocument;
+ const el=d?.querySelector(selector);
+ if(!el)return {error:'target unavailable',outer:!!outer,inner:!!inner};
+ const box=el.getBoundingClientRect();
+ const bounds=(frame)=>{const r=frame.getBoundingClientRect();const sx=r.width/frame.offsetWidth,sy=r.height/frame.offsetHeight;return {x:r.left+frame.clientLeft*sx,y:r.top+frame.clientTop*sy,sx,sy};};
+ const a=bounds(outer),b=bounds(inner);
+ const label=n=>n?{tag:n.tagName,id:n.id||'',route:n.getAttribute('data-route'),action:n.getAttribute('data-action')}:null;
+ const hits=[];
+ for(const fy of [.5,.25,.75])for(const fx of [.5,.25,.75]){
+  const x=box.left+box.width*fx,y=box.top+box.height*fy;
+  const ox=b.x+x*b.sx,oy=b.y+y*b.sy;
+  const px=a.x+ox*a.sx,py=a.y+oy*a.sy;
+  const top=document.elementFromPoint(px,py),middle=od.elementFromPoint(ox,oy),target=d.elementFromPoint(x,y);
+  if(top===outer&&middle===inner&&target&&el.contains(target)){
+   return {x:px,y:py,hit:label(target)};
+  }
+  hits.push({top:label(top),middle:label(middle),target:label(target)});
+ }
+ return {error:'no exposed pointer hit',hits,viewport:od.defaultView.innerWidth};
+}"""
+def click_visible(page,locator,selector):
+ locator.scroll_into_view_if_needed()
+ # Capture event evidence in the actual documents before the click. Events are
+ # observed only; no cancellation, navigation override or DOM changes.
+ page.evaluate("""()=>{
+  window.__navigationClicks=[];
+  const outer=document.querySelector('#stage iframe'),od=outer?.contentDocument,d=od?.querySelector('#mod')?.contentDocument;
+  for(const [name,doc] of [['shell',document],['portal',od],['module',d]])if(doc){
+   const handler=e=>{
+    const t=e.target.closest?.('a,button,[data-action],[data-route]')||e.target;
+    window.__navigationClicks.push({layer:name,tag:t.tagName,id:t.id||'',route:t.getAttribute('data-route'),action:t.getAttribute('data-action'),clientLink:t.hasAttribute('data-client-link')});
+   };
+   doc.addEventListener('click',handler,{capture:true,once:true});
+  }
+ }""")
+ result=page.evaluate(HIT_TEST,selector)
+ assert 'error' not in result,result
+ page.mouse.click(result['x'],result['y'])
+ clicks=page.evaluate('window.__navigationClicks')
+ print('POINTER_TARGET',json.dumps(clicks),flush=True)
+ assert any(x['layer']=='module' and (x['clientLink'] if selector.endswith('.ws-client-link') else x['action']==selector.split('"')[1]) for x in clicks),clicks
+
 try:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(headless=True,chromium_sandbox=True,**({'channel':'chrome'} if os.environ.get('ICARE_BROWSER_CHANNEL')=='chrome' else {}))
@@ -64,23 +113,26 @@ try:
       workspace=frame.locator('.ws-content')
       nav=frame.locator('.ws-modules')
       try:
-       link.click()
+       click_visible(page,link,'.contacts-directory .ws-client-link')
        workspace.wait_for(state='visible')
        nav.wait_for(state='visible')
        for module in ['overview','contact','calendar','notes','resources','progress','training','forms','photos','privacy','timeline']:
-        nav.locator('button[data-action="wsModule:'+module+'"]').click()
+        selector='button[data-action="wsModule:'+module+'"]'
+        click_visible(page,nav.locator(selector),selector)
         workspace.wait_for(state='visible')
         assert workspace.inner_text().strip(),(mode,device,module)
         assert nav.locator('[aria-current=page]').get_attribute('data-action')=='wsModule:'+module
-      except Exception:
-       # Diagnostic structure only. No contents, credentials or URLs.
-       print('NAVIGATION_DIAGNOSTIC',mode,device,frame.locator('body').evaluate("""e=>({
-        viewport:e.ownerDocument.defaultView.innerWidth,
-        directory:!!e.querySelector('.contacts-directory'),
-        workspace:!!e.querySelector('.ws-content'),
-        locked:e.classList.contains('vault-locked'),
-        editorOpen:!!e.querySelector('#editorDialog[open]')
-       })"""),flush=True)
+      except Exception as error:
+       # Inspect from the stable top-level document, even if #mod was removed.
+       # Preserve the original exception; diagnostic failures cannot mask it.
+       print('ORIGINAL_NAVIGATION_ERROR',type(error).__name__,str(error)[:1500],flush=True)
+       try:
+        print('NAVIGATION_DIAGNOSTIC',mode,device,page.evaluate("""()=>{
+         const outer=document.querySelector('#stage iframe'),od=outer?.contentDocument,d=od?.querySelector('#mod')?.contentDocument;
+         return {outer:!!outer,inner:!!d,portalHome:!!od?.querySelector('.hero.hybrid'),directory:!!d?.querySelector('.contacts-directory'),workspace:!!d?.querySelector('.ws-content'),locked:!!d?.body?.classList.contains('vault-locked'),clicks:window.__navigationClicks||[]};
+        }"""),flush=True)
+       except Exception as diagnostic:
+        print('DIAGNOSTIC_UNAVAILABLE',type(diagnostic).__name__,flush=True)
        raise
       print('PASS approved fictional coach client navigation',mode,device,flush=True)
      finally:page.close()
