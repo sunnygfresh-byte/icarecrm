@@ -22,7 +22,12 @@ before(async()=>{
  const marker='  match /databases/{database}/documents {';
  assert.equal(base.split(marker).length,2);
  assert.ok(fragment.includes('__V4_REVIEWED_COACH_UID__'));
- const rules=base.replace(marker,marker+'\n'+fragment.replaceAll('__V4_REVIEWED_COACH_UID__',coach));
+ const candidate=fragment.replaceAll('__V4_REVIEWED_COACH_UID__',coach);
+ // A replacement string interprets $ followed by a quote as a substitution.
+ // Insert literal rule text via a callback, preserving regex end anchors.
+ const rules=base.replace(marker,()=>marker+'\n'+candidate);
+ assert.equal(rules.replace('\n'+candidate,''),base,'Legacy rule source must remain byte-identical');
+ assert.equal(rules.split(candidate).length,2,'Candidate must be inserted exactly once');
  env=await initializeTestEnvironment({projectId:'demo-icare-v4',firestore:{rules}});
  await env.clearFirestore();
  await env.withSecurityRulesDisabled(async ctx=>{
