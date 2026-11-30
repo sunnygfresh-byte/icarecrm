@@ -4,12 +4,16 @@ on:
     branches: [v4-proposed-f-auth-checkpoint-fix]
     paths:
       - 'proposed-f/integration/read-only-directory.mjs'
+      - 'proposed-f/integration/directory-*.mjs'
+      - 'functions/api/auth.js'
       - 'proposed-f/integration/test-read-only-directory.py'
       - '.github/workflows/proposal-f-directory-review.yml'
   pull_request:
     branches: [v4-proposed-f]
     paths:
       - 'proposed-f/integration/read-only-directory.mjs'
+      - 'proposed-f/integration/directory-*.mjs'
+      - 'functions/api/auth.js'
       - 'proposed-f/integration/test-read-only-directory.py'
       - '.github/workflows/proposal-f-directory-review.yml'
 permissions:
@@ -33,5 +37,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.51.0
+      - run: node --test proposed-f/integration/directory-page.test.mjs
       - run: node build-pages.mjs
       - run: python proposed-f/integration/test-read-only-directory.py

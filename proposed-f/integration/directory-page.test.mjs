@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {handleAuth} from '../../functions/api/auth.js';
+const t=1800000000,uid='coach-test';
+const env={FIREBASE_PROJECT_ID:'icare-crm',FIREBASE_APP_ID:'1:810573682570:web:501c06f852f0ff91291a73',FIREBASE_AUTH_DOMAIN:'icare-crm.firebaseapp.com',FIREBASE_API_KEY:'AIza'+ 'x'.repeat(32),CRM_COACH_UID:uid};
+const token='header.'+Buffer.from(JSON.stringify({auth_time:t,exp:t+300,firebase:{sign_in_provider:'password'}})).toString('base64url')+'.sig';
+const url='https://test.icarecrm.pages.dev/api/auth?directory=light';
+const cookie='__Host-icare-preview='+token;
+const rows=Array.from({length:9},(_,i)=>({id:'test-'+i,name:i===0?'Test <img src=x onerror=alert(1)>':'Test '+i,program:'Strength & mobility',status:'Active',email:'never-render@example.invalid',notes:'PRIVATE_NOTE'}));
+let reads=0;
+const deps={now:()=>t,verify:async r=>Response.json({authorized:r.headers.get('Authorization')==='Bearer '+token}),manifestCheck:async()=>({anonymousDenied:true,coachManifestCompatible:true}),rosterReader:async r=>{assert.equal(r.method,'GET');assert.equal(r.headers.get('Authorization'),'Bearer '+token);reads++;return rows;}};
+const req=(u=url,c=cookie,site='same-origin')=>new Request(u,{headers:{Cookie:c,'Sec-Fetch-Site':site}});
+test('authenticated staging view: exact scope, escaped data, no editable controls or connections',async()=>{
+  const res=await handleAuth(req(),env,deps);assert.equal(res.status,200);assert.equal(reads,1);
+  const html=await res.text(),csp=res.headers.get('Content-Security-Policy');
+  assert.match(html,/9 of 9 contacts/);assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/);assert.match(html,/Strength &amp; mobility/);assert.doesNotMatch(html,/<img|<form|<input|<iframe|PRIVATE_NOTE|never-render@example.invalid|test-0/);
+  assert.match(csp,/connect-src 'none'/);assert.match(csp,/frame-ancestors 'none'/);assert.match(csp,/form-action 'none'/);assert.doesNotMatch(csp,/unsafe-inline|unsafe-eval/);assert.match(res.headers.get('Cache-Control'),/no-store/);
+  assert.match(html,/rgb\(255, 243, 235\)/);
+});
+test('dark mode uses extracted dark styles',async()=>{const res=await handleAuth(req(url.replace('light','dark')),env,deps);assert.equal(res.status,200);assert.match(await res.text(),/rgb\(43, 32, 27\)/);});
+test('anonymous, wrong host, cross-site, invalid theme, failed permissions and expired sessions never read records',async()=>{
+  const before=reads;
+  assert.equal((await handleAuth(req(url,''),env,deps)).status,303);
+  assert.equal((await handleAuth(req(url.replace('test.icarecrm','icarecrm')),env,deps)).status,403);
+  assert.equal((await handleAuth(req(url,cookie,'cross-site'),env,deps)).status,403);
+  assert.equal((await handleAuth(req(url.replace('light','invalid')),env,deps)).status,400);
+  assert.equal((await handleAuth(req(),env,{...deps,manifestCheck:async()=>({anonymousDenied:false,coachManifestCompatible:true})})).status,403);
+  assert.equal((await handleAuth(req(),env,{...deps,now:()=>t+301})).status,303);
+  assert.equal(reads,before);
+});
+test('reader failures and invalid rows fail closed',async()=>{for(const rosterReader of [async()=>{throw Error('private')},async()=>[{...rows[0],name:''}]]){const r=await handleAuth(req(),env,{...deps,rosterReader});assert.equal(r.status,503);assert.doesNotMatch(await r.text(),/PRIVATE_NOTE|private|Test/);}});
