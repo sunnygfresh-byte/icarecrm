@@ -3,6 +3,7 @@ import {idValid,validPermissions} from '../authorization/policy.mjs';
 import {scope} from '../authorization/workflow-model.mjs';
 const channels={messages:null,checkins:'viewCheckins',checkinReviews:'viewCheckins',measurements:'viewProgress',profile:'viewProfile',contact:'viewProfile',programs:'viewPrograms',workouts:'viewWorkouts',calendar:'viewCalendar',trainingLogs:['logTraining','viewProgress']};
 export function createSyncController({adapter,render,status=()=>{}}){
+ const activeChannels=adapter.mediaEnabled?{...channels,photoConsent:null,photoUploads:'viewPhotos',documentUploads:'viewResources'}:channels;
  const coachUid=adapter.coachUid??'demo-coach';if(!idValid(coachUid))throw Error('Invalid configured coach identity');
  let epoch=0,session=null,target=null,rows={},stops=[],authStop=()=>{},closed=false,comm=null,streamStops=[],streamEpoch=0;
  const safeStop=f=>{try{f()}catch{}};
@@ -12,8 +13,8 @@ export function createSyncController({adapter,render,status=()=>{}}){
  const fail=(e,uid)=>{if(current(e,uid)){clear();status('Access or connection unavailable. Sign in again.');}};
  function publish(){if(session)render(session,{...rows},target,{canSend:session.role==='coach'||(comm?.read===true&&comm?.send===true)});}
  function subscribe(e,uid,cid){stopStreams();const se=streamEpoch;const active=()=>current(e,uid)&&target===cid&&se===streamEpoch;
-  for(const [kind,perm] of Object.entries(channels)){
-   if(session.role==='client'&&(kind==='messages'?comm?.read!==true:!(Array.isArray(perm)?perm:[perm]).some(p=>session.permissions[p]===true)))continue;
+  for(const [kind,perm] of Object.entries(activeChannels)){
+   if(session.role==='client'&&(kind==='messages'?comm?.read!==true:kind==='photoConsent'?false:!(Array.isArray(perm)?perm:[perm]).some(p=>session.permissions[p]===true)))continue;
    const stop=adapter.watchRows(cid,kind,(data,meta)=>{if(!active())return;if(meta.fromCache||meta.hasPendingWrites){if(meta.fromCache){delete rows[kind];publish();}return;}rows[kind]=data;publish();},()=>{if(active())fail(e,uid)});
    if(active())streamStops.push(stop);else safeStop(stop);
   }publish();
@@ -38,8 +39,8 @@ export function createSyncController({adapter,render,status=()=>{}}){
   }catch{fail(e,uid)}
  }
  async function write(kind,input){const s=session,cid=target,e=epoch,se=streamEpoch;if(!s||!cid||!current(e,s.identity.uid))throw Error('Access denied');
-  const permissions={send:null,submitCheckin:'submitCheckins',recordWeight:'recordMeasurements',reviewCheckin:null,setMessaging:null,editContact:'editContact',logTraining:'logTraining'};if(!Object.hasOwn(permissions,kind))throw Error('Unknown action');scope(s,cid,permissions[kind],coachUid);
-  if(s.role==='client'&&((kind==='send'&&!(comm?.read&&comm?.send))||['reviewCheckin','setMessaging'].includes(kind)))throw Error('Access denied');if(s.role==='coach'&&kind==='submitCheckin')throw Error('Access denied');
+  const permissions={send:null,submitCheckin:'submitCheckins',recordWeight:'recordMeasurements',reviewCheckin:null,setMessaging:null,editContact:'editContact',logTraining:'logTraining',...(adapter.mediaEnabled?{uploadPhoto:'uploadPhotos',uploadDocument:'uploadDocuments',setUploadPermissions:null,setPhotoConsent:null}:{})};if(!Object.hasOwn(permissions,kind))throw Error('Unknown action');scope(s,cid,permissions[kind],coachUid);
+  if(s.role==='client'&&((kind==='send'&&!(comm?.read&&comm?.send))||['reviewCheckin','setMessaging','setUploadPermissions','setPhotoConsent'].includes(kind)))throw Error('Access denied');if(s.role==='coach'&&['submitCheckin','uploadPhoto','uploadDocument'].includes(kind))throw Error('Access denied');
   const result=await adapter.write(s,cid,kind,input);if(!current(e,s.identity.uid)||session!==s||target!==cid||streamEpoch!==se)throw Error('Session changed; refresh to check server result');return result;
  }
  return {start(){if(closed)throw Error('Closed');authStop();authStop=adapter.observe(u=>void authenticate(u));},async login(email,pw,remember=false){clear();await adapter.login(email,pw,remember);},async logout(){clear();await adapter.logout();},selectClient,write,dispose(){closed=true;clear();safeStop(authStop);},get session(){return session;},get target(){return target;}};

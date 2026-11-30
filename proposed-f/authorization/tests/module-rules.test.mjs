@@ -69,3 +69,37 @@ test('unimplemented nutrition, attachments and original workspace remain denied'
  }
  for(const d of [coach,a])await assertFails(getDoc(doc(d,'users','demo-coach','crm','current')));
 });
+
+test('client uploads require explicit permission and photo consent; payloads are immutable and isolated',async()=>{
+ const coach=db('demo-coach'),a=db('synthetic-a'),b=db('synthetic-b'),anonymous=env.unauthenticatedContext().firestore();
+ const photo=(d,cid,id)=>ref(d,cid,'photoUploads',id),file=(d,cid,id)=>ref(d,cid,'documentUploads',id),consent=(d,cid)=>ref(d,cid,'photoConsent','current');
+ const base={clientId:'test-a',createdByUid:'synthetic-a',createdAt:serverTimestamp(),filename:'test.jpg',mime:'image/jpeg',base64:'/9j/'};
+ await assertFails(setDoc(photo(a,'test-a','p1'),base));
+ await assertFails(setDoc(consent(a,'test-a'),{granted:true,updatedAt:serverTimestamp()}));
+ await assertSucceeds(setDoc(consent(coach,'test-a'),{granted:true,updatedAt:serverTimestamp()}));
+ await assertSucceeds(setDoc(photo(a,'test-a','p1'),base));
+ assert.equal((await assertSucceeds(getDoc(photo(coach,'test-a','p1')))).data().base64,base.base64);
+ await assertSucceeds(getDoc(photo(a,'test-a','p1')));
+ await assertFails(getDoc(photo(b,'test-a','p1')));
+ await assertFails(getDocs(collection(b,'clients','test-a','photoUploads')));
+ await assertFails(getDoc(photo(anonymous,'test-a','p1')));
+ await assertFails(setDoc(photo(a,'test-b','p2'),{...base,clientId:'test-b'}));
+ await assertFails(updateDoc(photo(a,'test-a','p1'),{base64:'AAAA'}));
+ await assertFails(deleteDoc(photo(a,'test-a','p1')));
+ await assertFails(setDoc(photo(a,'test-a','p2'),{...base,base64:'A'.repeat(174765)}));
+ await assertFails(setDoc(photo(a,'test-a','p3'),{...base,createdByUid:'someone-else'}));
+ const pdf={...base,filename:'report.pdf',mime:'application/pdf',base64:'JVBERi0xLjQ='};
+ await assertSucceeds(setDoc(file(a,'test-a','d1'),pdf));
+ await assertSucceeds(getDoc(file(coach,'test-a','d1')));
+ await assertFails(getDoc(file(b,'test-a','d1')));
+ await assertFails(setDoc(file(b,'test-b','d2'),{...pdf,clientId:'test-b',createdByUid:'synthetic-b'}));
+ await assertFails(setDoc(file(a,'test-a','d3'),{...pdf,filename:'report.html'}));
+ await assertSucceeds(updateDoc(consent(coach,'test-a'),{granted:false,updatedAt:serverTimestamp()}));
+ await assertFails(getDoc(photo(a,'test-a','p1')));
+ await assertFails(getDoc(photo(coach,'test-a','p1')));
+ await assertFails(setDoc(photo(a,'test-a','p4'),base));
+ await assertSucceeds(updateDoc(ref(coach,'test-a','permissions','current'),{uploadDocuments:false,viewResources:false}));
+ await assertFails(setDoc(file(a,'test-a','d4'),pdf));
+ await assertFails(getDoc(file(a,'test-a','d1')));
+ await assertSucceeds(getDoc(file(coach,'test-a','d1')));
+});
