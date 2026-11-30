@@ -1,6 +1,7 @@
 // Staged only: not a Pages route, not imported by the approved preview.
 import { authorize } from '../../lib/pages-cloudinary.mjs';
 import { readManifest, decodeWorkspace } from '../../firebase-sync.mjs';
+import { projectClientProfile } from './client-profile-projection.mjs';
 const project = 'icare-crm';
 const safeId = /^[A-Za-z0-9_-]{1,128}$/;
 const statuses = new Set(['Lead','Onboarding','Active','Paused','Completed']);
@@ -22,8 +23,8 @@ function roster(state) {
     return {id:c.id, name:c.name, program:c.program, status:c.status};
   });
 }
-export function createCoachRosterReader({verify = authorize, fetcher = fetch} = {}) {
-  return async function readCoachRoster(request, env) {
+function createWorkspaceReader({verify = authorize, fetcher = fetch} = {}) {
+  return async function readWorkspace(request, env) {
     if (request.method !== 'GET' || env.FIREBASE_PROJECT_ID !== project) invalid();
     const session = await verify(request, env, fetcher);
     if (session?.project !== project || !safeId.test(session.uid || '') || session.uid !== env.CRM_COACH_UID ||
@@ -43,7 +44,21 @@ export function createCoachRosterReader({verify = authorize, fetcher = fetch} = 
     }));
     const end = manifest(await get());
     if (end.revision !== m.revision || end.count !== m.count || end.byteLength !== m.byteLength) invalid();
-    return roster(decodeWorkspace(chunks,m));
+    return decodeWorkspace(chunks,m);
+  };
+}
+export function createCoachRosterReader(options={}) {
+  const read=createWorkspaceReader(options);
+  return async (request,env)=>roster(await read(request,env));
+}
+// No route is registered yet. The reader returns a projection for one verified coach's client.
+export function createCoachProfileReader(options={}) {
+  const read=createWorkspaceReader(options);
+  return async (request,env,clientId)=>{
+    if(typeof clientId!=='string'||clientId.length>100||!safeId.test(clientId)||denied.has(clientId))invalid();
+    const state=await read(request,env);
+    roster(state); // Verify every client ID is unique before selecting a profile.
+    return projectClientProfile(state,clientId);
   };
 }
 export const readCoachRoster = createCoachRosterReader();
