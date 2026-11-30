@@ -73,6 +73,39 @@ def click_visible(page,locator,selector):
   }
  }""")
  result=page.evaluate(HIT_TEST,selector)
+ if 'error' in result:
+  # scroll_into_view_if_needed only checks the inner viewport, not the fixed
+  # navigation dock in the surrounding portal. First attempt ordinary scrolling
+  # to expose the target, without changing any style, layout, or click handler.
+  print('SCROLL_REQUIRED',selector,flush=True)
+  locator.evaluate("""e=>e.scrollIntoView({block:'center',inline:'center',behavior:'instant'})""")
+  page.wait_for_timeout(150)
+  result=page.evaluate(HIT_TEST,selector)
+  if 'error' in result:
+   # Center inside the inner scrolling document, then move the enclosing portal
+   # so the target lies above the fixed dock. Scroll positions are clamped by
+   # the browser's actual scroll ranges. No force click or hidden overlay.
+   for offset in [0, -96, 96, -192, 192]:
+    geometry=page.evaluate("""([selector,offset])=>{
+     const o=document.querySelector('#stage iframe')?.contentDocument;
+     const i=o?.querySelector('#mod'),d=i?.contentDocument,e=d?.querySelector(selector);
+     if(!e)return null;
+     const iw=d.defaultView,ow=o.defaultView;
+     const r=e.getBoundingClientRect();
+     iw.scrollBy({top:r.top+r.height/2-iw.innerHeight/2,behavior:'instant'});
+     const b=i.getBoundingClientRect(),q=e.getBoundingClientRect();
+     const dock=o.querySelector('.dock');
+     const dr=dock?.getBoundingClientRect();
+     const bottom=dr&&dr.height&&dr.top>0?Math.min(ow.innerHeight,dr.top):ow.innerHeight;
+     ow.scrollBy({top:b.top+i.clientTop+q.top+q.height/2-bottom/2+offset,behavior:'instant'});
+     return {innerScroll:iw.scrollY,outerScroll:ow.scrollY,innerHeight:iw.innerHeight,portalHeight:ow.innerHeight,dockTop:dr?.top??null};
+    }""",[selector,offset])
+    page.wait_for_timeout(150)
+    result=page.evaluate(HIT_TEST,selector)
+    if 'error' not in result:
+     print('EXPOSED_BY_NORMAL_SCROLL',selector,geometry,flush=True)
+     break
+   if 'error' in result:print('SCROLL_GEOMETRY',geometry,flush=True)
  assert 'error' not in result,result
  page.mouse.click(result['x'],result['y'])
  clicks=page.evaluate('window.__navigationClicks')
