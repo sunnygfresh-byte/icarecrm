@@ -11,7 +11,8 @@ const fieldMap={
  progress:{date:'Date',week:'Week',weight:'Weight',weightUnit:'Weight unit',waist:'Waist (cm)',chest:'Chest (cm)',hips:'Hips (cm)',arm:'Arm (cm)',thigh:'Thigh (cm)',adherence:'Adherence (%)',sleep:'Sleep (hours)',energy:'Energy (1–10)',wins:'Wins',barriers:'Barriers',review:'Coach review',nextSteps:'Next steps'},
  forms:{date:'Date',title:'Title',type:'Type',status:'Status',summary:'Summary'}
 };
-const trainingLabel=k=>({status:'Status',loggedAt:'Recorded at',notes:'Readiness & coach notes',cardMin:'Cardio minutes',cardSpeed:'Cardio speed (mph)',cardIncline:'Cardio incline (%)',cardRpe:'Cardio RPE'})[k]??k;
+const trainingLabels=Object.freeze({status:'Status',loggedAt:'Recorded at',notes:'Readiness & coach notes',cardMin:'Cardio minutes',cardSpeed:'Cardio speed (mph)',cardIncline:'Cardio incline (%)',cardRpe:'Cardio RPE'});
+const trainingLabel=k=>Object.hasOwn(trainingLabels,k)?trainingLabels[k]:k;
 function values(row,map){
  return Object.entries(map).filter(([k])=>Object.hasOwn(row,k)).map(([k,label])=>{
   if(!scalar(row[k]))fail();return [label,row[k]];

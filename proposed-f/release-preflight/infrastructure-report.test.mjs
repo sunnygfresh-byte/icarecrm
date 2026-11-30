@@ -4,3 +4,10 @@ test('only aggregate metadata returned; no names, IDs or claims of untested capa
 test('failed manifest stops roster; outage cannot pass',async()=>{const r=await infrastructureReport({...good,manifest:async()=>({anonymousDenied:false,coachManifestCompatible:true}),roster:async()=>{assert.fail('Roster must not run')}});assert.equal(r.rosterCompatible,false);assert.equal(r.passed,false);});
 test('cloud unavailable and roster failure remain distinct',async()=>{const r=await infrastructureReport({...good,cloud:async()=>{throw Error('secret')},roster:async()=>{throw Error('private')}});assert.equal(r.passed,false);assert.equal(r.clientCount,null);assert.ok(!JSON.stringify(r).includes('secret'));assert.ok(!JSON.stringify(r).includes('private'));});
 test('expired authentication prevents disclosure',async()=>{let calls=0;await assert.rejects(infrastructureReport({...good,verifyAgain:async()=>++calls===1}));});
+
+test('aggregate portrait inventory is sanitized and never treated as verified cloud bytes',async()=>{
+ const raw={clientCount:1,embeddedPortraits:1,cloudPortraitReferences:0,cloudConsentRecorded:0,cloudPendingOrRetired:0,portraitsBlockedByCurrentReview:1,portraitsWithoutProgressConsent:1,invalidEmbeddedPortraits:0};
+ const r=await infrastructureReport({...good,inventory:async()=>({...raw,name:'PRIVATE',asset:'secret'})});
+ assert.deepEqual(r.portraitCounts,raw);assert.equal(r.portraitBytesVerified,false);assert.doesNotMatch(JSON.stringify(r),/PRIVATE|secret/);
+ assert.equal((await infrastructureReport({...good,inventory:async()=>({...raw,clientCount:2})})).portraitCounts,null);
+});

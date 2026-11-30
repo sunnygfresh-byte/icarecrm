@@ -35,3 +35,16 @@ test('portrait metadata is opt-in and does not reveal bytes',async()=>{
  assert.equal(r[0].avatar.status,'available');assert.match(r[0].avatar.ref,/^[a-f0-9]{64}$/);
  assert.doesNotMatch(JSON.stringify(r),/base64|private@example/);
 });
+
+test('authenticated portrait inventory contains counts only and does not read Cloudinary',async()=>{
+ const c={...client,photoConsent:'Not recorded',profilePhoto:'data:image/jpeg;base64,/9j/AA=='};
+ const c2={...client,id:'client-2',photoConsent:'Granted',cloudCopy:{asset:'a'.repeat(64),consentAt:'2026-01-01T00:00:00Z'}};
+ const c3={...client,id:'client-3',photoConsent:'Declined',profilePhoto:'',cloudRetired:{asset:'b'.repeat(64)}};
+ const f=fixture({clients:[c,c2,c3]});
+ const r=await f.reader(request,env,'inventory');
+ assert.deepEqual(r,{clientCount:3,embeddedPortraits:1,cloudPortraitReferences:1,cloudConsentRecorded:1,cloudPendingOrRetired:1,portraitsBlockedByCurrentReview:2,portraitsWithoutProgressConsent:1,invalidEmbeddedPortraits:0});
+ assert.equal(f.calls.length,3);
+ assert.ok(f.calls.every(([url,method])=>url.includes('firestore.googleapis.com')&&method==='GET'));
+ assert.doesNotMatch(JSON.stringify(r),/base64|Synthetic|client-1|aaaaaa/);
+ const denied=fixture({denied:true});await assert.rejects(denied.reader(request,env,'inventory'));assert.equal(denied.calls.length,0);
+});

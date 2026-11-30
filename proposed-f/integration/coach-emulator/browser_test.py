@@ -138,6 +138,28 @@ try:
   expect(locked.locator('#editorDialog')).to_be_hidden()
   d.locator('#module').select_option('notes')
   expect(d.get_by_role('heading',name='Native Proposal F synthetic note')).to_be_visible(timeout=30000)
+  # Exercise additional native create paths from the same approved workspace.
+  # Every save must be reflected in the independent authenticated coach session.
+  def native_create(module,fields):
+   real_pointer(a,locked.locator('.ws-actions button[data-action="new:'+module+'"]'))
+   expect(locked.locator('#editorDialog')).to_be_visible(timeout=10000)
+   expect(locked.locator('body')).to_have_attribute('data-icare-native-save','ready')
+   for key,value in fields.items():
+    inp=locked.locator('#editorForm [name='+key+']')
+    if inp.evaluate('el=>el.tagName')=='SELECT':inp.select_option(value)
+    else:inp.fill(value)
+   real_pointer(a,locked.locator('#editorSave'))
+   expect(locked.locator('body')).to_have_attribute('data-icare-native-save','saved',timeout=30000)
+   expect(locked.locator('#editorDialog')).to_be_hidden()
+  native_create('events',{'title':'Native synthetic appointment','date':'2026-01-05','time':'10:00','type':'Consultation','status':'Scheduled','details':'Native confirmed'})
+  d.locator('#module').select_option('events')
+  expect(d.get_by_role('heading',name='Native synthetic appointment')).to_be_visible(timeout=30000)
+  native_create('progress',{'date':'2026-01-05','week':'1','weight':'75.2','weightUnit':'kg','review':'Native confirmed progress'})
+  d.locator('#module').select_option('progress')
+  expect(d.locator('[name=review]').filter(has_text='Native confirmed progress')).to_have_count(1,timeout=30000)
+  native_create('forms',{'title':'Native synthetic form','date':'2026-01-05','type':'Weekly check-in','status':'Pending','summary':'Native confirmed form'})
+  d.locator('#module').select_option('forms')
+  expect(d.get_by_role('heading',name='Native synthetic form')).to_be_visible(timeout=30000)
   # Keep the existing outer editor and attachment regression checks.
   a.locator('#module').select_option('notes')
   form=a.locator('form[data-record=new]')

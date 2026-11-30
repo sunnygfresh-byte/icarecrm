@@ -53,7 +53,8 @@ export function createCoachRosterReader(options={}) {
   const read=createWorkspaceReader(options);
   return async (request,env,includeAvatars=false)=>{
     const state=await read(request,env),rows=roster(state);
-    if(!includeAvatars)return rows;
+    if(includeAvatars==='inventory')return portraitInventory(state.clients);
+    if(includeAvatars!==true)return rows;
     const token=request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/)?.[1];
     if(!token)invalid();
     return Promise.all(rows.map(async (row,i)=>({...row,avatar:await avatarReview(state.clients[i],token)})));
@@ -82,3 +83,24 @@ export function createCoachMediaReader(options={}){
  };
 }
 export const readCoachRoster = createCoachRosterReader();
+
+ // Aggregate metadata from the committed snapshot only. No retrieval of cloud
+ // bytes, no public URL, no individual consent or asset identifiers returned.
+ export function portraitInventory(clients){
+   const result={clientCount:clients.length,embeddedPortraits:0,cloudPortraitReferences:0,cloudConsentRecorded:0,cloudPendingOrRetired:0,portraitsBlockedByCurrentReview:0,portraitsWithoutProgressConsent:0,invalidEmbeddedPortraits:0};
+   for(const c of clients){
+     const local=typeof c.profilePhoto==='string'&&c.profilePhoto.length>0;
+     const embedded=local&&c.profilePhoto.length<=500000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(c.profilePhoto);
+     const copy=c.cloudCopy;
+     const cloud=!!copy&&typeof copy.asset==='string'&&/^[a-f0-9]{64}$/.test(copy.asset);
+     const active=cloud&&!copy.revokedAt&&!copy.stale&&Number.isFinite(Date.parse(copy.consentAt));
+     if(embedded)result.embeddedPortraits++;
+     if(local&&!embedded)result.invalidEmbeddedPortraits++;
+     if(cloud)result.cloudPortraitReferences++;
+     if(active)result.cloudConsentRecorded++;
+     if(c.cloudPending||c.cloudRetired)result.cloudPendingOrRetired++;
+     if((local||copy||c.cloudPending||c.cloudRetired)&&c.photoConsent!=='Granted')result.portraitsBlockedByCurrentReview++;
+     if((embedded||active)&&c.photoConsent!=='Granted')result.portraitsWithoutProgressConsent++;
+   }
+   return result;
+ }

@@ -83,6 +83,7 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
           manifest:()=>manifestCheck({uid:env.CRM_COACH_UID,token:cookieToken(request)}),
           cloud:()=>cloudCheck(env),
           roster:()=>rosterReader(internal,env),
+          inventory:()=>rosterReader(internal,env,'inventory'),
           verifyAgain
         }));
       }catch{return deny('Read-only infrastructure check unavailable or session expired.',503);}
@@ -204,6 +205,7 @@ el('infrastructure').addEventListener('click',async()=>{
  const b=el('infrastructure'),out=el('infraResult');b.disabled=true;out.textContent='Checking authenticated services and workspace compatibility…';
  try{const r=await fetch('/api/auth',{method:'POST',headers:{'X-iCare-Action':'infrastructure-check'},credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(90000)});const j=await r.json();if(!r.ok)throw Error('Check unavailable');
  out.textContent='Firebase anonymous denial: '+(j.anonymousDenied?'passed':'NOT verified')+'. Workspace format: '+(j.coachManifestCompatible?'passed':'NOT verified')+'. Client roster: '+(j.rosterCompatible?j.clientCount+' saved records':'NOT verified')+'. Cloudinary connection: '+(j.cloudinaryReachable?'passed':'NOT verified')+'. Read-only check only. Separate account isolation, media writes, backup coverage and production deployment still require verification.';
+ if(j.portraitCounts){const c=j.portraitCounts;out.textContent+=' Portrait inventory: '+c.embeddedPortraits+' embedded, '+c.cloudPortraitReferences+' Cloudinary references, '+c.cloudConsentRecorded+' current cloud-consent records, '+c.portraitsBlockedByCurrentReview+' blocked by existing review policy. Counts only; separate cloud bytes not verified.';}
  }catch{out.textContent='Check unavailable or session expired. Sign in again. No records were modified.';}finally{b.disabled=false;}
 });
 const rosterButton=el('rosterReview'),rosterList=el('rosterList'),rosterStatus=el('rosterResult'),rosterClear=el('rosterClear');let rosterTimer,rosterEpoch=0;
