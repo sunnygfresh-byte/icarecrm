@@ -48,3 +48,22 @@ test('authenticated portrait inventory contains counts only and does not read Cl
  assert.doesNotMatch(JSON.stringify(r),/base64|Synthetic|client-1|aaaaaa/);
  const denied=fixture({denied:true});await assert.rejects(denied.reader(request,env,'inventory'));assert.equal(denied.calls.length,0);
 });
+
+test('verification mode reads only the committed workspace and returns permitted embedded signature counts',async()=>{
+ const c={...client,photoConsent:'Granted',profilePhoto:'data:image/jpeg;base64,/9j/AA=='};
+ const clients=[c,{...c,id:'client-2',photoConsent:'Declined'},{...c,id:'client-3',profilePhoto:'data:image/jpeg;base64,AAAA'}];
+ const signed=new Request(request.url,{headers:{Authorization:'Bearer synthetic'}});
+ const f=fixture({clients});
+ const result=await f.reader(signed,env,'verify-portraits');
+ assert.equal(result.clientCount,3);
+ assert.equal(result.embeddedPortraits,3);
+ assert.equal(result.portraitsBlockedByCurrentReview,1);
+ assert.deepEqual(result.byteReview,{embeddedEligible:2,embeddedSignatureMatched:1,cloudEligible:0,cloudAttempted:0,cloudHashMatched:0});
+ assert.equal(f.calls.length,3);assert.ok(f.calls.every(([url,method])=>url.includes('firestore.googleapis.com')&&method==='GET'));
+ assert.doesNotMatch(JSON.stringify(result),/base64|Synthetic|client-1|private@example/);
+ const denied=fixture({clients,denied:true});
+ await assert.rejects(denied.reader(signed,env,'verify-portraits'));assert.equal(denied.calls.length,0);
+ const foreign=fixture({clients,uid:'client-1'});
+ await assert.rejects(foreign.reader(signed,env,'verify-portraits'));assert.equal(foreign.calls.length,0);
+ await assert.rejects(fixture({clients}).reader(request,env,'verify-portraits'));
+});
