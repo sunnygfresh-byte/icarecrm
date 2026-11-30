@@ -59,3 +59,25 @@ test('count-only byte check never fetches blocked, stale or withdrawn portraits;
  const capped=await portraitByteReview(['a','b','c'].map(id=>({...c,id})),token,{...opts,cloudDownload:async()=>new Response(bytes,{headers:{'Content-Type':'image/webp'}})});
  assert.equal(capped.cloudEligible,3);assert.equal(capped.cloudAttempted,2);assert.equal(capped.cloudHashMatched,1);
 });
+
+import {reviewLegacyPortraitCandidate} from './portrait-compatibility-candidate.mjs';
+import {sourceHash} from '../../lib/cloud-consent.mjs';
+test('inactive compatibility candidate requires explicit approval, verified coach and exact image confirmation; does not grant progress photo access',async()=>{
+ const c={id:'a',photoConsent:'Not recorded',profilePhoto:'data:image/jpeg;base64,/9j/AA=='};
+ const hash=await sourceHash(c.profilePhoto);
+ c.cloudCopy={asset:'a'.repeat(64),sourceHash:hash,consentAt:'2026-01-01T00:00:00Z',mime:'image/webp',size:32};
+ const before=JSON.stringify(c),confirmation={clientId:'a',sourceHash:hash,confirmed:true};
+ const opts={coachVerified:true,policyApproved:true,embeddedConfirmation:confirmation};
+ assert.deepEqual(await reviewLegacyPortraitCandidate(c),{embedded:false,cloud:false});
+ assert.deepEqual(await reviewLegacyPortraitCandidate(c,{...opts,policyApproved:false}),{embedded:false,cloud:false});
+ assert.deepEqual(await reviewLegacyPortraitCandidate(c,{...opts,coachVerified:false}),{embedded:false,cloud:false});
+ assert.deepEqual(await reviewLegacyPortraitCandidate(c,opts),{embedded:true,cloud:true});
+ assert.deepEqual(await reviewLegacyPortraitCandidate(c,{...opts,embeddedConfirmation:{...confirmation,clientId:'b'}}),{embedded:false,cloud:true});
+ assert.deepEqual(await reviewLegacyPortraitCandidate({...c,profilePhoto:'data:image/jpeg;base64,/9j/AB=='},opts),{embedded:false,cloud:false});
+ for(const bad of [{revokedAt:'2026-01-02T00:00:00Z'},{stale:true},{consentAt:''},{sourceHash:'b'.repeat(64)}])assert.equal((await reviewLegacyPortraitCandidate({...c,cloudCopy:{...c.cloudCopy,...bad}},opts)).cloud,false);
+ assert.equal((await reviewLegacyPortraitCandidate({...c,cloudRetired:{asset:c.cloudCopy.asset}},opts)).cloud,false);
+ assert.equal((await reviewLegacyPortraitCandidate({...c,cloudPending:{asset:c.cloudCopy.asset}},opts)).cloud,false);
+ // Current deployed policy remains strict; candidate does not change it.
+ assert.deepEqual(await avatarReview(c,token),{status:'permission-required'});
+ assert.equal(JSON.stringify(c),before);
+});
