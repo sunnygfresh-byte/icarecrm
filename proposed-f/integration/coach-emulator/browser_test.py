@@ -59,7 +59,12 @@ try:
   expect(locked.locator('.ws-content')).to_be_visible(timeout=30000)
   locked.locator('button[data-action="wsModule:notes"]').click()
   locked.locator('.ws-content button[data-action="new:notes"]').click()
-  expect(locked.locator('body')).to_have_attribute('data-icare-native-save','ready',timeout=30000)
+  try:
+   expect(locked.locator('#editorDialog')).to_be_visible(timeout=10000)
+   expect(locked.locator('body')).to_have_attribute('data-icare-native-save','ready',timeout=10000)
+  except Exception:
+   print('NATIVE_EDITOR_DIAGNOSTIC',locked.locator('body').evaluate("""e=>({save:e.dataset.icareNativeSave||null,dialogOpen:!!e.ownerDocument.getElementById('editorDialog')?.open,referenceEditor:typeof e.ownerDocument.defaultView.showEditor,revisionPresent:!!e.ownerDocument.defaultView.parent.parent.__icareConfirmedRevision})"""),flush=True)
+   raise
   locked.locator('#editorForm [name=title]').fill('Native Proposal F synthetic note')
   locked.locator('#editorForm [name=body]').fill('Committed from the original editor')
   locked.locator('#editorSave').click()
