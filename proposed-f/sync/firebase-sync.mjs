@@ -25,7 +25,16 @@ export function syncAdapter(){
    if(kind==='documentUploads')return mediaRows(cid,kind,ok,err);
    if(kind==='photoUploads'){
     let active=true,stop=()=>{},epoch=0;
-    const consent=onSnapshot(photoConsent(cid),{includeMetadataChanges:true},s=>{if(!active)return;const e=++epoch;stop();stop=()=>{};ok([],s.metadata);if(s.metadata.fromCache||s.metadata.hasPendingWrites||!s.exists()||s.data().granted!==true)return;stop=mediaRows(cid,kind,(rows,meta)=>{if(active&&e===epoch)ok(rows,meta);},error=>{if(active&&e===epoch)err(error);});},err);
+    const consent=onSnapshot(photoConsent(cid),{includeMetadataChanges:true},s=>{if(!active)return;const e=++epoch;stop();stop=()=>{};ok([],s.metadata);if(s.metadata.fromCache||s.metadata.hasPendingWrites||!s.exists()||s.data().granted!==true)return;stop=mediaRows(cid,kind,(rows,meta)=>{if(active&&e===epoch)ok(rows,meta);},async error=>{
+      if(!active||e!==epoch)return;
+      // Consent withdrawal can invalidate the query before its consent
+      // listener runs. Clear metadata immediately and verify server consent;
+      // suppress only that expected denial, not other access failures.
+      ok([],{fromCache:false,hasPendingWrites:false});
+      if(error?.code!=='permission-denied'){err(error);return;}
+      try{const current=await getDocFromServer(photoConsent(cid));if(active&&e===epoch&&current.exists()&&current.data().granted===true)err(error);}
+      catch{if(active&&e===epoch)err(error);}
+     });},err);
     return ()=>{active=false;epoch++;stop();consent();};
    }
    if(singletons.has(kind))return onSnapshot(doc(db,'clients',cid,kind,'current'),{includeMetadataChanges:true},s=>ok(s.exists()?[{...s.data(),id:s.id}]:[],s.metadata),err);
