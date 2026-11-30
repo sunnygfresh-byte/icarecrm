@@ -10,6 +10,7 @@ from threading import Thread
 import json
 import os
 import subprocess
+import time
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -68,6 +69,28 @@ snapshot="""e=>{
      'backgroundColor','color','boxShadow'].map(k=>[k,s[k]]))];
  }));
 }"""
+
+def stable_snapshot(directory):
+    # The approved runtime schedules design decorators up to 500 ms after iframe load.
+    # Font readiness, a quiet period, and repeated identical measurements are required
+    # on BOTH sides of the comparison. Do not override CSS or omit any properties.
+    directory.evaluate("""async e => {
+        const d=e.ownerDocument;
+        if(d.fonts) await d.fonts.ready;
+        await new Promise(resolve=>d.defaultView.setTimeout(resolve,800));
+    }""")
+    deadline=time.monotonic()+8
+    previous=None
+    consecutive=0
+    while time.monotonic()<deadline:
+        current=directory.evaluate(snapshot)
+        consecutive=consecutive+1 if current==previous else 1
+        if consecutive>=5:
+            return current
+        previous=current
+        time.sleep(.1)
+    raise AssertionError('Directory styles did not stabilize')
+
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,chromium_sandbox=True,
@@ -89,15 +112,14 @@ try:
                     directory=frame.locator('.contacts-directory')
                     directory.wait_for(state='visible')
                     # Only synthetic test data is placed in the comparison document.
-                    before=directory.evaluate(snapshot)
+                    before=stable_snapshot(directory)
+                    assert before==stable_snapshot(directory), (mode,device,'Unmodified reference is unstable')
                     assert directory.evaluate(mount,rows), 'Approved container or grid was replaced'
-                    # Wait for existing design decorators to settle without changing their CSS.
-                    directory.evaluate('e=>new Promise(resolve=>e.ownerDocument.defaultView.requestAnimationFrame(()=>e.ownerDocument.defaultView.requestAnimationFrame(resolve)))')
                     cards=directory.locator('.contact-card')
                     assert cards.count()==9
                     assert '9 of 9 contacts' in directory.inner_text()
                     assert directory.locator('button,input,form,a,script,iframe').count()==0
-                    after=directory.evaluate(snapshot)
+                    after=stable_snapshot(directory)
                     differences = [(selector,key,before[selector][key],after[selector][key])
                                    for selector in before for key in before[selector]
                                    if before[selector][key] != after[selector][key]]
