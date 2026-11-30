@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 const HASH='cd9775fbd93d79510d5b2492b51023382299ac378862814f1351a774c740efef';
 const moduleCode=`(()=>{
- if(location.origin!=='http://127.0.0.1:4176' || window===parent)return;
+ if(window===parent || parent.parent.location.origin!=='http://127.0.0.1:4176')return;
  const host=parent.parent.parent;
  const read=()=>host.__icareOwnProfile?.();
  const nativeRender=render;
@@ -27,7 +27,7 @@ const moduleCode=`(()=>{
  render();
 })();`;
 const appCode=`(()=>{
- if(location.origin!=='http://127.0.0.1:4176')return;
+ if(window===parent || parent.location.origin!=='http://127.0.0.1:4176')return;
  const nativeRoute=route;
  route=function(id){if(id==='clients')return nativeRoute('clients')};
  home=function(){return route('clients')};
@@ -39,6 +39,7 @@ const appCode=`(()=>{
 const shellCode=`(()=>{
  if(location.origin!=='http://127.0.0.1:4176')return;
  for(const id of ['role','view','route','reset']){const e=document.getElementById(id);if(e)e.disabled=true;}
+ document.addEventListener('change',e=>{if(['mode','device'].includes(e.target.id))parent.__icareProfileLoading?.(window)},true);
 })();`;
 function append(html,code){const marker='</body>';if(html.split(marker).length!==2)throw Error('Unexpected template body');return html.replace(marker,'<script>'+code+'</script>'+marker);}
 function replaceJson(html,id,fn){
