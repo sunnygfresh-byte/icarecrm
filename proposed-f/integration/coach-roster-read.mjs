@@ -3,7 +3,7 @@ import { authorize } from '../../lib/pages-cloudinary.mjs';
 import { readManifest, decodeWorkspace } from '../../firebase-sync.mjs';
 import { projectClientProfile } from './client-profile-projection.mjs';
 import {validReviewModule} from './client-module-projection.mjs';
-import {readMediaProjection,avatarReview} from './client-media-review.mjs';
+import {readMediaProjection,avatarReview,portraitByteReview} from './client-media-review.mjs';
 const project = 'icare-crm';
 const safeId = /^[A-Za-z0-9_-]{1,128}$/;
 const statuses = new Set(['Lead','Onboarding','Active','Paused','Completed']);
@@ -54,6 +54,11 @@ export function createCoachRosterReader(options={}) {
   return async (request,env,includeAvatars=false)=>{
     const state=await read(request,env),rows=roster(state);
     if(includeAvatars==='inventory')return portraitInventory(state.clients);
+    if(includeAvatars==='verify-portraits'){
+      const token=request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/)?.[1];
+      if(!token)invalid();
+      return {...portraitInventory(state.clients),byteReview:await portraitByteReview(state.clients,token,{request,env,cloudDownload:options.cloudDownload})};
+    }
     if(includeAvatars!==true)return rows;
     const token=request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/)?.[1];
     if(!token)invalid();

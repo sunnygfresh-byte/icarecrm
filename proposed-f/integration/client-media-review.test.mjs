@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readMediaProjection,downloadResponse,avatarReview,avatarResponse} from './client-media-review.mjs';
+import {readMediaProjection,downloadResponse,avatarReview,avatarResponse,portraitByteReview} from './client-media-review.mjs';
 import {assetId} from '../../lib/pages-cloudinary.mjs';
 const token='synthetic-coach-token';
 const b=Buffer.from('%PDF-1.4 synthetic');
@@ -44,4 +44,18 @@ test('portrait metadata and inline delivery remain consent and session scoped',a
  assert.equal(await readMediaProjection(s,'a',token,review.ref),null);
  a.photoConsent='Granted';a.profilePhoto='';assert.deepEqual(await avatarReview(a,token),{status:'not-saved'});
  a.cloudPending={asset:'c'.repeat(64)};assert.deepEqual(await avatarReview(a,token),{status:'unavailable'});
+});
+
+test('count-only byte check never fetches blocked, stale or withdrawn portraits; exact remote hash required',async()=>{
+ const bytes=Buffer.from('RIFFxxxxWEBPsynthetic'),asset=await assetId('a',bytes);
+ const c={id:'a',photoConsent:'Granted',profilePhoto:'data:image/jpeg;base64,/9j/AA==',cloudCopy:{asset,consentAt:'2026-01-01T00:00:00Z'}};
+ const clients=[c,{...c,id:'b',photoConsent:'Declined'},{...c,id:'c',profilePhoto:'',cloudCopy:{...c.cloudCopy,revokedAt:'2026-01-02T00:00:00Z'}},{...c,id:'d',profilePhoto:'',cloudCopy:{...c.cloudCopy,stale:true}}];
+ let calls=0;const opts={request:new Request('https://preview.example.invalid/api/auth'),env:{},cloudDownload:async(r,e,action)=>{calls++;assert.equal(action,'download');assert.equal((await r.json()).recordId,'a');return new Response(bytes,{headers:{'Content-Type':'image/webp'}});}};
+ const before=JSON.stringify(clients);
+ assert.deepEqual(await portraitByteReview(clients,token,opts),{embeddedEligible:1,embeddedSignatureMatched:1,cloudEligible:1,cloudAttempted:1,cloudHashMatched:1});
+ assert.equal(calls,1);assert.equal(JSON.stringify(clients),before);
+ const mismatch=await portraitByteReview([c],token,{...opts,cloudDownload:async()=>new Response(Buffer.from('RIFFxxxxWEBPwrong'),{headers:{'Content-Type':'image/webp'}})});
+ assert.equal(mismatch.cloudAttempted,1);assert.equal(mismatch.cloudHashMatched,0);
+ const capped=await portraitByteReview(['a','b','c'].map(id=>({...c,id})),token,{...opts,cloudDownload:async()=>new Response(bytes,{headers:{'Content-Type':'image/webp'}})});
+ assert.equal(capped.cloudEligible,3);assert.equal(capped.cloudAttempted,2);assert.equal(capped.cloudHashMatched,1);
 });

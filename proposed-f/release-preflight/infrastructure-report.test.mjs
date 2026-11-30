@@ -11,3 +11,12 @@ test('aggregate portrait inventory is sanitized and never treated as verified cl
  assert.deepEqual(r.portraitCounts,raw);assert.equal(r.portraitBytesVerified,false);assert.doesNotMatch(JSON.stringify(r),/PRIVATE|secret/);
  assert.equal((await infrastructureReport({...good,inventory:async()=>({...raw,clientCount:2})})).portraitCounts,null);
 });
+
+test('byte check counts are bounded and never imply complete backup coverage',async()=>{
+ const raw={clientCount:1,embeddedPortraits:1,cloudPortraitReferences:1,cloudConsentRecorded:1,cloudPendingOrRetired:0,portraitsBlockedByCurrentReview:0,portraitsWithoutProgressConsent:0,invalidEmbeddedPortraits:0};
+ const byteReview={embeddedEligible:1,embeddedSignatureMatched:1,cloudEligible:1,cloudAttempted:1,cloudHashMatched:1};
+ const r=await infrastructureReport({...good,inventory:async()=>({...raw,byteReview:{...byteReview,private:'NO_DISCLOSURE'}})});
+ assert.deepEqual(r.portraitByteCounts,byteReview);assert.equal(r.portraitBytesVerified,false);assert.doesNotMatch(JSON.stringify(r),/NO_DISCLOSURE/);
+ const bad=await infrastructureReport({...good,inventory:async()=>({...raw,byteReview:{...byteReview,cloudAttempted:0}})});
+ assert.equal(bad.portraitByteCounts,null);
+});

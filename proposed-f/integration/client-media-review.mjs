@@ -80,3 +80,33 @@ export function avatarResponse(file){
  if(file.mime==='image/webp'&&!(String.fromCharCode(...b.slice(0,4))==='RIFF'&&String.fromCharCode(...b.slice(8,12))==='WEBP'))fail();
  return new Response(b,{headers:{'Content-Type':file.mime,'Content-Disposition':'inline','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; sandbox"}});
 }
+
+// Explicit, bounded count-only verification. Never expose image bytes or IDs.
+ // Keep the existing review permission; a missing progress-photo grant is not
+ // interpreted as portrait consent. This is NOT a backup or a full image decode.
+export async function portraitByteReview(clients,token,options={}){
+ const counts={embeddedEligible:0,embeddedSignatureMatched:0,cloudEligible:0,cloudAttempted:0,cloudHashMatched:0};
+ for(const client of clients){
+  if(client.photoConsent!=='Granted')continue;
+  const state={clients:[client],resources:[],notes:[],forms:[]};
+  for(const candidate of eligible(state,client.id)){
+   if(candidate.kind==='avatar'){
+    counts.embeddedEligible++;
+    try{decode(candidate.data,candidate.mime);counts.embeddedSignatureMatched++;}catch{}
+   }else if(candidate.kind==='cloud-avatar'){
+    counts.cloudEligible++;
+    // Limit remote requests in one authenticated checkpoint; no background retries.
+    if(counts.cloudAttempted>=2)continue;
+    counts.cloudAttempted++;
+    try{
+     const ref=await reference(token,client.id,candidate.kind,client.id);
+     const file=await readMediaProjection(state,client.id,token,ref,options);
+     if(file?.kind==='cloud-avatar'&&file.mime==='image/webp'&&
+       String.fromCharCode(...file.bytes.slice(0,4))==='RIFF'&&
+       String.fromCharCode(...file.bytes.slice(8,12))==='WEBP')counts.cloudHashMatched++;
+    }catch{}
+   }
+  }
+ }
+ return counts;
+}
