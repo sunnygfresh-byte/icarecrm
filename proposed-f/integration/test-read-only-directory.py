@@ -31,6 +31,12 @@ markup = subprocess.check_output(['node','--input-type=module','-e',js,json.dump
                                  cwd=ROOT,text=True)
 assert '9 of 9 contacts' in markup
 assert 'never-render' not in markup and 'synthetic-' not in markup
+# Exercise the real adapter, not a test-only replacement or color override.
+adapter_js = """import {renderReadOnlyDirectory,mountReadOnlyDirectory} from './proposed-f/integration/read-only-directory.mjs';
+console.log(renderReadOnlyDirectory.toString()+'\\n'+mountReadOnlyDirectory.toString());"""
+adapter = subprocess.check_output(['node','--input-type=module','-e',adapter_js],
+                                  cwd=ROOT,text=True)
+mount = '(root,rows)=>{'+adapter+'\nconst grid=root.querySelector(":scope > .contact-grid"); mountReadOnlyDirectory(root,rows); return root.isConnected && grid===root.querySelector(":scope > .contact-grid");}'
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -84,13 +90,18 @@ try:
                     directory.wait_for(state='visible')
                     # Only synthetic test data is placed in the comparison document.
                     before=directory.evaluate(snapshot)
-                    directory.evaluate('(e,markup)=>{e.outerHTML=markup}',markup)
+                    assert directory.evaluate(mount,rows), 'Approved container or grid was replaced'
+                    # Wait for existing design decorators to settle without changing their CSS.
+                    directory.evaluate('e=>new Promise(resolve=>e.ownerDocument.defaultView.requestAnimationFrame(()=>e.ownerDocument.defaultView.requestAnimationFrame(resolve)))')
                     cards=directory.locator('.contact-card')
                     assert cards.count()==9
                     assert '9 of 9 contacts' in directory.inner_text()
                     assert directory.locator('button,input,form,a,script,iframe').count()==0
                     after=directory.evaluate(snapshot)
-                    assert before==after, (mode,device,before,after)
+                    differences = [(selector,key,before[selector][key],after[selector][key])
+                                   for selector in before for key in before[selector]
+                                   if before[selector][key] != after[selector][key]]
+                    assert before==after, (mode,device,differences)
                     overflow=cards.evaluate_all('es=>es.some(e=>e.scrollWidth>e.clientWidth+2)')
                     assert not overflow,(mode,device)
                     print('PASS',mode,device,'directory class/layout/style parity',flush=True)
