@@ -52,6 +52,7 @@ window.__icareClientSubmit=async(source,kind,input)=>{
  }finally{if(g===generation)busy=false;}
 };
 const status=s=>{$('status').textContent=s};
+window.__icareClientStatus=(source,message)=>{if(own&&inner()===source)status(message);};
 const c=createSyncController({adapter,render,status});c.start();
 $('login').onsubmit=async e=>{
  e.preventDefault();const f=e.currentTarget;
