@@ -38,6 +38,15 @@ try:
                 expect(portal(page).locator("body")).to_have_attribute("data-icare-module",module,timeout=30000)
                 expect(page.locator("#approved")).to_be_visible(timeout=30000)
             def form(page,kind): return portal(page).locator('form[data-icare-submit="'+kind+'"]')
+            def after_messaging_change(page):
+                # The controller fails closed and reauthenticates after the
+                # server-confirmed communication document changes. The native
+                # bridge discards the old iframe and starts at the profile.
+                # Wait for that new route, not the old Messages document.
+                expect(page.frame_locator("#approved").locator("#route")).to_have_value("clients",timeout=30000)
+                expect(portal(page).locator("body")).to_have_attribute("data-icare-module","profile",timeout=30000)
+                expect(page.locator("#approved")).to_be_visible(timeout=30000)
+                go(page,"messages","messages")
             def coach_row(kind,needle):
                 deadline=time.monotonic()+30
                 while time.monotonic()<deadline:
@@ -74,6 +83,7 @@ try:
             coach.locator("#permissions [name=read]").check()
             coach.locator("#permissions [name=send]").check()
             coach.locator("#permissions button").click()
+            after_messaging_change(a)
             expect(form(a,"send")).to_be_visible(timeout=30000)
             coach.locator("#message [name=text]").fill("Cross-portal private coach note A")
             coach.locator("#message button").click()
@@ -88,9 +98,8 @@ try:
             coach.locator("#permissions [name=read]").uncheck()
             coach.locator("#permissions [name=send]").uncheck()
             coach.locator("#permissions button").click()
-            # Permission refresh can recreate the client frame; reopen route after it returns.
-            expect(a.locator("#approved")).to_be_visible(timeout=30000)
-            go(a,"messages","messages")
+            after_messaging_change(a)
+            expect(portal(a).locator("main")).to_contain_text("Messaging is not enabled.",timeout=30000)
             expect(form(a,"send")).to_have_count(0,timeout=30000)
             expect(portal(a).locator("main")).not_to_contain_text("Cross-portal private coach note A",timeout=30000)
             a.locator("#signout").click()
