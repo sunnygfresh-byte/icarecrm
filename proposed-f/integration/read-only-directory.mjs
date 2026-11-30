@@ -1,0 +1,17 @@
+// Review-only projection. Not imported by any Pages route or comparison preview.
+// Reuse directory structure from legacy contactCard/contactsView; exact approved CSS
+// and role/device/theme parity must be verified separately against the locked archive.
+// Input must come only from the verified, coach-scoped reader. No fallback or writes.
+export function renderReadOnlyDirectory(rows) {
+  if (!Array.isArray(rows) || rows.length>10000) throw Error('Invalid roster');
+  const ids=new Set(), statuses=new Set(['Lead','Onboarding','Active','Paused','Completed']);
+  const escapeText=s=>s.replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+  const cards=rows.map(r=>{
+    if(!r||typeof r.id!=='string'||! /^[A-Za-z0-9_-]{1,100}$/.test(r.id)||['__proto__','constructor','prototype'].includes(r.id)||ids.has(r.id)||typeof r.name!=='string'||!r.name.trim()||typeof r.program!=='string'||!statuses.has(r.status))throw Error('Invalid roster record');
+    ids.add(r.id);
+    return {name:r.name,program:r.program,status:r.status};
+  }).sort((a,b)=>a.name.localeCompare(b.name)).map(r=>
+    `<article class="panel contact-card"><div class="contact-head"><div><h3><span class="ws-client-link">${escapeText(r.name)}</span></h3><p class="muted smalltext">${escapeText(r.program||'No program')}</p></div></div><div class="chips"><span class="pill">${escapeText(r.status)}</span></div></article>`
+  );
+  return `<section class="contacts-directory" aria-label="Client directory, read only"><div class="titleline"><div><div class="eyebrow">Contacts</div><h2>Client directory</h2><p class="muted">Read-only workspace review. Editing and other client modules are not enabled here.</p></div></div><p id="contactCount" class="muted smalltext">${cards.length} of ${cards.length} contacts</p><div class="contact-grid" id="contactResults">${cards.join('')||'<p class="muted">No clients in the saved workspace.</p>'}</div></section>`;
+}
