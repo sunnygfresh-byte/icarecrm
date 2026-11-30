@@ -75,3 +75,12 @@ test('direct workspace entry is opt-in and retains normal release checks',async(
  const r=await handleAuth(req('https://test.icarecrm.pages.dev/api/auth?open=workspace'),env,deps);assert.equal(r.status,303);assert.equal(r.headers.get('Location'),'/api/auth?directory=light&profiles=1');
  const anonymous=await handleAuth(req('https://test.icarecrm.pages.dev/api/auth?open=workspace',''),env,deps);assert.equal(anonymous.status,200);assert.match(await anonymous.text(),/Verify your coach account/);
 });
+
+test('combined infrastructure checkpoint returns only aggregate metadata and is staging/session/origin scoped',async()=>{
+ const host='https://test.icarecrm.pages.dev',make=(origin=host,c=cookie,site='same-origin',target=host)=>new Request(target+'/api/auth',{method:'POST',headers:{Origin:origin,Cookie:c,'Sec-Fetch-Site':site,'X-iCare-Action':'infrastructure-check'}});
+ let cloud=0;const scoped={...deps,cloudCheck:async()=>{cloud++;return {cloudinaryConfigured:true,cloudinaryReachable:true}}};
+ const before=reads;const res=await handleAuth(make(),env,scoped);assert.equal(res.status,200);
+ const body=await res.json();assert.equal(body.clientCount,9);assert.equal(body.passed,true);assert.equal(body.otherAccountIsolationVerified,false);assert.doesNotMatch(JSON.stringify(body),/PRIVATE_NOTE|test-0|never-render/);
+ for(const [r,status] of [[make(host,''),401],[make('https://foreign.example'),403],[make(host,cookie,'cross-site'),403],[make('https://icarecrm.pages.dev',cookie,'same-origin','https://icarecrm.pages.dev'),403]])assert.equal((await handleAuth(r,env,scoped)).status,status);
+ assert.equal(reads,before+1);assert.equal(cloud,1);
+});

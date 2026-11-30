@@ -9,11 +9,16 @@ const auth=initializeAuth(app,{persistence:inMemoryPersistence});connectAuthEmul
 const db=initializeFirestore(app,{localCache:memoryLocalCache()});connectFirestoreEmulator(db,'127.0.0.1',8080);
 const adapter=createSyntheticWorkspaceAdapter(db),$=id=>document.getElementById(id);
 let generation=0,confirmed=null,dirty=false,busy=false,stop=()=>{},coach=false,loadEpoch=0;
+const approved=$('approvedFrame');let approvedReady=false;
+function publishApproved(){if(!coach||!confirmed||!approvedReady||!approved.contentWindow)return;const s=confirmed.state;if(JSON.stringify(s.clients.map(c=>[c.id,c.name]))!==JSON.stringify([['a','Synthetic A'],['b','Synthetic B']])){closeApproved();return;}approved.contentWindow.postMessage({type:'icare-synthetic-snapshot',state:s},location.origin);}
+function closeApproved(){approvedReady=false;approved.hidden=true;approved.removeAttribute('src');}
+window.addEventListener('message',e=>{if(!coach||e.source!==approved.contentWindow||e.origin!==location.origin||e.data?.type!=='icare-synthetic-ready')return;approvedReady=true;publishApproved();});
+$('openApproved').onclick=()=>{if(!coach||!confirmed)return;approved.hidden=false;approved.src='/approved-coach.html';};
 const status=s=>{$('status').textContent=s;};
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const allowed={clients:['name','email','phone','program','goal'],notes:['title','body','category','date'],events:['title','date','time','type','status','details'],progress:['weight','weightUnit','review','nextSteps'],forms:['title','status','summary']};
 const options={type:['Consultation','Check-in','Training','Review','Follow-up','Other'],status:['Scheduled','Complete','Cancelled'],weightUnit:['kg','lb']};
-function clear(){generation++;loadEpoch++;stop();stop=()=>{};coach=false;confirmed=null;dirty=false;busy=false;$('view').replaceChildren();$('client').replaceChildren();$('workspace').hidden=true;$('logout').hidden=true;$('login').hidden=false;}
+function clear(){closeApproved();generation++;loadEpoch++;stop();stop=()=>{};coach=false;confirmed=null;dirty=false;busy=false;$('view').replaceChildren();$('client').replaceChildren();$('workspace').hidden=true;$('logout').hidden=true;$('login').hidden=false;}
 async function refresh(g=generation,force=false){
  const seq=++loadEpoch;
  const data=await adapter.pull();
@@ -23,7 +28,7 @@ async function refresh(g=generation,force=false){
  confirmed=data;dirty=false;
  $('client').replaceChildren(...data.state.clients.map(c=>{const o=el('option',c.name);o.value=c.id;return o;}));
  if(data.state.clients.some(c=>c.id===previous))$('client').value=previous;
- render();status('Saved records confirmed');
+ render();publishApproved();status('Saved records confirmed');
 }
 function formFor(module,row,create=false){
  const form=el('form');form.className='panel contact-card';form.dataset.record=row?.id||'new';form.append(el('h3',create?'Add '+(module==='notes'?'note':'appointment'):row?.title||'Contact information'));
