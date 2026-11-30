@@ -30,6 +30,17 @@ function eligible(state,clientId){
  if(photoConsent&&client.cloudCopy&&validFileRef(client.cloudCopy.asset)&&!client.cloudCopy.revokedAt&&!client.cloudCopy.stale&&Number.isFinite(Date.parse(client.cloudCopy.consentAt)))candidates.push({kind:'cloud-avatar',record:client,mime:'image/webp',name:'Profile photograph · cloud copy',filename:'profile-cloud.webp'});
  return candidates;
 }
+// Metadata only: no source bytes or cloud identifiers leave this projection.
+export async function avatarReview(client,token){
+ const hasEmbedded=typeof client.profilePhoto==='string'&&client.profilePhoto.length>0;
+ const hasCloud=!!(client.cloudCopy||client.cloudPending||client.cloudRetired);
+ if(!hasEmbedded&&!hasCloud)return {status:'not-saved'};
+ if(client.photoConsent!=='Granted')return {status:'permission-required'};
+ const candidates=eligible({clients:[client],resources:[],notes:[],forms:[]},client.id);
+ const selected=candidates.find(c=>c.kind==='avatar')||candidates.find(c=>c.kind==='cloud-avatar');
+ if(!selected)return {status:'unavailable'};
+ return {status:'available',ref:await reference(token,client.id,selected.kind,client.id)};
+}
 function decode(data,mime,size){
  if(typeof data!=='string'||data.length>8*1024*1024||data.length%4!==0||!/^[A-Za-z0-9+/]*={0,2}$/.test(data))fail();
  const b=Uint8Array.from(atob(data),c=>c.charCodeAt(0));if(!b.length||(size!==undefined&&b.length!==size))fail();
@@ -54,10 +65,18 @@ export async function readMediaProjection(state,clientId,token,fileRef=null,{req
   const response=await cloudDownload(internal,env,'download');if(!response.ok||response.headers.get('Content-Type')!=='image/webp')fail();
   bytes=new Uint8Array(await response.arrayBuffer());if(bytes.length<12||bytes.length>15*1024*1024||await assetId(c.record.id,bytes)!==asset)fail();
  }else bytes=decode(c.data,c.mime,c.kind==='resource'?c.record.size:undefined);
- return {bytes,mime:c.mime,filename:c.filename};
+ return {bytes,mime:c.mime,filename:c.filename,kind:c.kind};
 }
 export function downloadResponse(file){
  if(!file||!(file.bytes instanceof Uint8Array)||!fileTypes.has(file.mime))fail();
  const name=String(file.filename).replace(/[^A-Za-z0-9._-]/g,'_').slice(0,120).replace(/^\.+/,'')||'attachment';
  return new Response(file.bytes,{headers:{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; sandbox"}});
+}
+
+export function avatarResponse(file){
+ if(!file||!(file.bytes instanceof Uint8Array)||!['avatar','cloud-avatar'].includes(file.kind)||!['image/jpeg','image/webp'].includes(file.mime)||file.bytes.length<4)fail();
+ const b=file.bytes;
+ if(file.mime==='image/jpeg'&&!(b[0]===255&&b[1]===216&&b[2]===255))fail();
+ if(file.mime==='image/webp'&&!(String.fromCharCode(...b.slice(0,4))==='RIFF'&&String.fromCharCode(...b.slice(8,12))==='WEBP'))fail();
+ return new Response(b,{headers:{'Content-Type':file.mime,'Content-Disposition':'inline','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; sandbox"}});
 }

@@ -14,7 +14,8 @@ const ref='a'.repeat(64),nonce='b'.repeat(48);
 const p={profile:{name:'Synthetic Client',status:'Active',program:'Stronger 50+',goal:'Long text '+('X'.repeat(180)),email:'sample@example.invalid',phone:'000'},counts:{events:1,notes:1,resources:1,progress:1,forms:1},sessionsRecorded:1};
 const pages={};
 for(const mode of ['light','dark']){
- pages[mode]={directory:renderDirectoryPage(rows,mode,60,nonce,{references:new Map([['synthetic',ref]])}),overview:renderDirectoryPage(rows,mode,60,nonce,{profile:p,reference:ref})};
+ const avatar={status:'available',url:'/api/auth?directory='+mode+'&profiles=1&profile='+ref+'&module=media&file='+'c'.repeat(64)+'&inline-avatar=1'};
+ pages[mode]={directory:renderDirectoryPage(rows,mode,60,nonce,{references:new Map([['synthetic',ref]])},new Map([['synthetic',avatar]])),overview:renderDirectoryPage(rows,mode,60,nonce,{profile:p,reference:ref,avatar})};
  for(const module of ['events','notes','resources','progress','forms','training','media']){
   const profile={profile:{name:'Synthetic Client'},module,records:[{title:'Saved synthetic record',fields:[['Long field','X'.repeat(180)],['Value',0]],...(module==='media'?{fileRef:'c'.repeat(64)}:{})}]};
   pages[mode][module]=renderDirectoryPage(rows,mode,60,nonce,{profile,reference:ref});
@@ -35,6 +36,9 @@ with sync_playwright() as pw:
      page.set_content(html)
      assert page.locator('#privateRoster').inner_text(),(mode,width,view)
      assert page.locator('form,input,iframe').count()==0,(mode,width,view)
+     if view in ['directory','overview']:
+      assert page.locator('.review-avatar img').count()==1,(mode,width,view)
+      assert page.locator('.review-avatar img').evaluate("e=>e.getBoundingClientRect().width===64 && e.getBoundingClientRect().height===64"),(mode,width,view,'portrait size')
      assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'),(mode,width,view,'page overflow')
      assert not page.locator('.contact-card').evaluate_all('es=>es.some(e=>e.scrollWidth>e.clientWidth+2)'),(mode,width,view,'card overflow')
      assert page.locator('.review-bar a').evaluate_all('es=>es.every(e=>e.getBoundingClientRect().height>=47)'),(mode,width,view,'touch target')

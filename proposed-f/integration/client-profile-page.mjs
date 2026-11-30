@@ -14,6 +14,14 @@ export async function profileReferences(rows,token){
   }
   return map;
 }
+export function renderAvatar(avatar,name){
+ if(!avatar)return '';
+ const status=avatar.status;
+ if(status==='available'&&typeof avatar.url==='string'&&/^\/api\/auth\?directory=(light|dark)&profiles=1&profile=[a-f0-9]{64}&module=media&file=[a-f0-9]{64}&inline-avatar=1$/.test(avatar.url))
+  return '<div class="review-avatar"><img src="'+esc(avatar.url)+'" alt="'+esc(name)+' profile photograph" width="64" height="64" referrerpolicy="no-referrer"></div>';
+ const labels={'not-saved':'No saved profile photo','permission-required':'Photo permission required','unavailable':'Saved photo unavailable'};
+ return '<span class="review-avatar-status">'+esc(labels[status]||'Photo unavailable')+'</span>';
+}
 export function renderProfileReview(data,context=null){
   if(context&&(!validProfileReference(context.reference)||!['light','dark'].includes(context.mode)))throw Error('Invalid context');
   if(data?.module)return renderModuleReview(data,context);
@@ -25,7 +33,7 @@ export function renderProfileReview(data,context=null){
   const fields=[['Email',p.email],['Mobile',p.phone],['Preferred contact',p.preferredContact]];
   for(const [,v] of [...details,...fields])if(v!==undefined&&typeof v!=='string')throw Error('Invalid profile field');
   const card=(title,values)=>'<article class="panel contact-card"><div class="contact-head"><div><h3 class="ws-client-link">'+esc(title)+'</h3></div></div><dl class="profile-fields">'+values.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v===undefined||v===''?'Not recorded':v)+'</dd></div>').join('')+'</dl></article>';
-  return '<section class="contacts-directory" aria-label="Client profile read only"><div class="titleline"><div><div class="eyebrow">Client workspace</div><h2>'+esc(p.name)+'</h2><p class="muted">Read-only profile review · '+esc(p.status)+'</p></div></div><div class="contact-grid">'+card('Program & goals',details)+card('Contact information',fields)+card('Saved client records',metrics)+'</div><p class="review-caption">'+(context?'Select a module below to review its saved records. Photos and files use a separate consent-checked download view. Editing remains disabled.':'Record counts only.')+'</p>'+(context?moduleNavigation(context):'')+'</section>';
+  return '<section class="contacts-directory" aria-label="Client profile read only"><div class="titleline"><div><div class="eyebrow">Client workspace</div>'+(context?renderAvatar(context.avatar,p.name):'')+'<h2>'+esc(p.name)+'</h2><p class="muted">Read-only profile review · '+esc(p.status)+'</p></div></div><div class="contact-grid">'+card('Program & goals',details)+card('Contact information',fields)+card('Saved client records',metrics)+'</div><p class="review-caption">'+(context?'Select a module below to review its saved records. Photos and files use a separate consent-checked download view. Editing remains disabled.':'Record counts only.')+'</p>'+(context?moduleNavigation(context):'')+'</section>';
 }
 export function validProfileReference(value){return typeof value==='string'&&refPattern.test(value);}
 

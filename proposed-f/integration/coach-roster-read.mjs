@@ -3,7 +3,7 @@ import { authorize } from '../../lib/pages-cloudinary.mjs';
 import { readManifest, decodeWorkspace } from '../../firebase-sync.mjs';
 import { projectClientProfile } from './client-profile-projection.mjs';
 import {validReviewModule} from './client-module-projection.mjs';
-import {readMediaProjection} from './client-media-review.mjs';
+import {readMediaProjection,avatarReview} from './client-media-review.mjs';
 const project = 'icare-crm';
 const safeId = /^[A-Za-z0-9_-]{1,128}$/;
 const statuses = new Set(['Lead','Onboarding','Active','Paused','Completed']);
@@ -51,7 +51,13 @@ function createWorkspaceReader({verify = authorize, fetcher = fetch} = {}) {
 }
 export function createCoachRosterReader(options={}) {
   const read=createWorkspaceReader(options);
-  return async (request,env)=>roster(await read(request,env));
+  return async (request,env,includeAvatars=false)=>{
+    const state=await read(request,env),rows=roster(state);
+    if(!includeAvatars)return rows;
+    const token=request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/)?.[1];
+    if(!token)invalid();
+    return Promise.all(rows.map(async (row,i)=>({...row,avatar:await avatarReview(state.clients[i],token)})));
+  };
 }
 // No route is registered yet. The reader returns a projection for one verified coach's client.
 export function createCoachProfileReader(options={}) {

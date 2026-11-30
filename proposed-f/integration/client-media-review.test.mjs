@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readMediaProjection,downloadResponse} from './client-media-review.mjs';
+import {readMediaProjection,downloadResponse,avatarReview,avatarResponse} from './client-media-review.mjs';
 import {assetId} from '../../lib/pages-cloudinary.mjs';
 const token='synthetic-coach-token';
 const b=Buffer.from('%PDF-1.4 synthetic');
@@ -23,4 +23,25 @@ test('cloud requires active consent and verifies exact response bytes; no public
  const options={request:new Request('https://preview.example.invalid/api/auth'),env:{},cloudDownload:async(r,e,action)=>{assert.equal(action,'download');assert.equal((await r.json()).recordId,'a');return new Response(bytes,{headers:{'Content-Type':'image/webp'}});}};
  const result=await readMediaProjection(s,'a',token,cloud.fileRef,options);assert.deepEqual(Buffer.from(result.bytes),bytes);
  s.clients[0].cloudCopy.revokedAt='2026-01-02T00:00:00Z';assert.equal(await readMediaProjection(s,'a',token,cloud.fileRef,options),null);
+});
+
+test('portrait metadata and inline delivery remain consent and session scoped',async()=>{
+ const s=state(),a=s.clients[0],before=JSON.stringify(s);
+ const review=await avatarReview(a,token);
+ assert.equal(review.status,'available');assert.match(review.ref,/^[a-f0-9]{64}$/);
+ assert.notEqual((await avatarReview(a,'different')).ref,review.ref);
+ const file=await readMediaProjection(s,'a',token,review.ref);
+ const response=avatarResponse(file);
+ assert.equal(response.headers.get('Content-Type'),'image/jpeg');
+ assert.equal(response.headers.get('Content-Disposition'),'inline');
+ assert.match(response.headers.get('Cache-Control'),/no-store/);
+ assert.equal(response.headers.get('Cross-Origin-Resource-Policy'),'same-origin');
+ assert.throws(()=>avatarResponse({...file,kind:'resource'}));
+ assert.throws(()=>avatarResponse({...file,bytes:new Uint8Array([1,2,3,4])}));
+ assert.equal(await readMediaProjection(s,'b',token,review.ref),null);
+ assert.equal(JSON.stringify(s),before);
+ a.photoConsent='Not recorded';assert.deepEqual(await avatarReview(a,token),{status:'permission-required'});
+ assert.equal(await readMediaProjection(s,'a',token,review.ref),null);
+ a.photoConsent='Granted';a.profilePhoto='';assert.deepEqual(await avatarReview(a,token),{status:'not-saved'});
+ a.cloudPending={asset:'c'.repeat(64)};assert.deepEqual(await avatarReview(a,token),{status:'unavailable'});
 });

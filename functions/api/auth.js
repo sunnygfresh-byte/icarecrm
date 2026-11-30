@@ -10,7 +10,7 @@ import { createCoachRosterReader, createCoachProfileReader, createCoachMediaRead
 import { renderDirectoryPage } from '../../proposed-f/integration/directory-page.mjs';
 import {profileReferences,validProfileReference} from '../../proposed-f/integration/client-profile-page.mjs';
 import {validReviewModule} from '../../proposed-f/integration/client-module-projection.mjs';
-import {validFileRef,downloadResponse} from '../../proposed-f/integration/client-media-review.mjs';
+import {validFileRef,downloadResponse,avatarResponse} from '../../proposed-f/integration/client-media-review.mjs';
 const previewMediaReader=createCoachMediaReader({fetcher:(url,options)=>fetch(url,{...options,redirect:'manual'})});
 const previewProfileReader=createCoachProfileReader({fetcher:(url,options)=>fetch(url,{...options,redirect:'manual'})});
 const previewRosterReader = createCoachRosterReader({fetcher:(url,options)=>fetch(url,{...options,redirect:'manual'})});
@@ -147,6 +147,8 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
     if(!['same-origin','none',null].includes(request.headers.get('Sec-Fetch-Site')))return deny('Same-origin directory review only.',403);
     if(!['light','dark'].includes(mode)||url.searchParams.getAll('directory').length!==1)return deny('Invalid directory appearance.',400);
     const profiles=url.searchParams.has('profiles'), reference=url.searchParams.get('profile'), module=url.searchParams.get('module'), file=url.searchParams.get('file');
+    const inlineAvatar=url.searchParams.has('inline-avatar');
+    if(inlineAvatar&&(url.searchParams.getAll('inline-avatar').length!==1||url.searchParams.get('inline-avatar')!=='1'||!file||module!=='media'))return deny('Invalid portrait request.',400);
     if(url.searchParams.has('file')&&(module!=='media'||url.searchParams.getAll('file').length!==1||!validFileRef(file)))return deny('Invalid file review request.',400);
     if(url.searchParams.has('module')&&(!profiles||!reference||url.searchParams.getAll('module').length!==1||!validReviewModule(module)))return deny('Invalid module review request.',400);
     if((profiles&&(url.searchParams.getAll('profiles').length!==1||url.searchParams.get('profiles')!=='1'))||(url.searchParams.has('profile')&&(!profiles||url.searchParams.getAll('profile').length!==1||!validProfileReference(reference))))return deny('Invalid profile review request.',400);
@@ -155,23 +157,28 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
       const check=await manifestCheck({uid:env.CRM_COACH_UID,token:cookieToken(request)});
       if(check.anonymousDenied!==true||check.coachManifestCompatible!==true)return deny('Workspace protection or compatibility check did not pass.',403);
       const internal=new Request(url.origin+PATH,{method:'GET',headers:{Authorization:'Bearer '+cookieToken(request)}});
-      const rows=await rosterReader(internal,env);
+      const rows=await rosterReader(internal,env,true);
+      const references=await profileReferences(rows,cookieToken(request));
+      const avatars=new Map(rows.filter(r=>r.avatar).map(r=>{
+        const a=r.avatar;
+        return [r.id,{status:a.status,...(a.status==='available'&&validFileRef(a.ref)?{url:PATH+'?directory='+mode+'&profiles=1&profile='+references.get(r.id)+'&module=media&file='+a.ref+'&inline-avatar=1'}:{})}];
+      }));
       let review=null;
       if(profiles){
-        const references=await profileReferences(rows,cookieToken(request));
         review={references};
         if(reference){
           const match=[...references].find(([,ref])=>ref===reference);
           if(!match)return deny('Client profile not available.',404);
+          if(inlineAvatar){const a=rows.find(r=>r.id===match[0])?.avatar;if(a?.status!=='available'||a.ref!==file)return deny('Profile photo not available.',404);}
           const profile=module==='media'?await mediaReader(internal,env,match[0],file):await profileReader(internal,env,match[0],module);
           if(file){
             if(!profile)return deny('Saved file not available.',404);
             if(!await checkPreviewSession(request,env,{verify,now}))return deny('Fresh coach sign-in required.',401);
-            return downloadResponse(profile);
+            return inlineAvatar?avatarResponse(profile):downloadResponse(profile);
           }
           if(!profile)return deny('Client profile not available.',404);
           if((module!==null&&profile.module!==module)||(module===null&&profile.module!==undefined))throw Error('Unexpected profile projection');
-          review={profile,reference};
+          review={profile,reference,avatar:avatars.get(match[0])};
         }
       }
       if(!await checkPreviewSession(request,env,{verify,now}))return deny('Fresh coach sign-in required for directory review.',401);
@@ -179,8 +186,8 @@ export async function handleAuth(request, env, {verify=verifySession, now=()=>Da
       const seconds=Math.floor(Math.min(60,claims.auth_time+300-now(),claims.exp-now()));
       if(!Number.isFinite(seconds)||seconds<1)return deny('Session expired. Sign in again.',401);
       const nonce=Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
-      const html=renderDirectoryPage(rows,mode,seconds,nonce,review);
-      return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','X-Robots-Tag':'noindex, nofollow','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}});
+      const html=renderDirectoryPage(rows,mode,seconds,nonce,review,avatars);
+      return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','X-Robots-Tag':'noindex, nofollow','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; img-src 'self'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}});
     }catch{return deny('Live directory could not be validated. No records were modified.',503);}
   }
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');

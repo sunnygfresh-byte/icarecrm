@@ -27,3 +27,11 @@ test('wrong chunk revision rejected',async()=>{await assert.rejects(fixture({chu
 test('duplicate IDs rejected',async()=>{await assert.rejects(fixture({clients:[client,client]}).reader(request,env));});
 test('unsupported workspace version rejected',async()=>{await assert.rejects(fixture({schemaVersion:2}).reader(request,env));});
 test('multi-chunk workspace reconstructed without exposing other data',async()=>{const f=fixture({notes:'x'.repeat(400000)});assert.equal((await f.reader(request,env)).length,1);assert.equal(f.calls.length,4);});
+
+test('portrait metadata is opt-in and does not reveal bytes',async()=>{
+ const c={...client,profilePhoto:'data:image/jpeg;base64,/9j/AA==',photoConsent:'Granted'};
+ const f=fixture({clients:[c]});
+ const r=await f.reader(new Request(request.url,{headers:{Authorization:'Bearer synthetic'}}),env,true);
+ assert.equal(r[0].avatar.status,'available');assert.match(r[0].avatar.ref,/^[a-f0-9]{64}$/);
+ assert.doesNotMatch(JSON.stringify(r),/base64|private@example/);
+});

@@ -84,3 +84,20 @@ test('combined infrastructure checkpoint returns only aggregate metadata and is 
  for(const [r,status] of [[make(host,''),401],[make('https://foreign.example'),403],[make(host,cookie,'cross-site'),403],[make('https://icarecrm.pages.dev',cookie,'same-origin','https://icarecrm.pages.dev'),403]])assert.equal((await handleAuth(r,env,scoped)).status,status);
  assert.equal(reads,before+1);assert.equal(cloud,1);
 });
+
+test('inline avatar request is staging-only and requires the current selected consented portrait reference',async()=>{
+ const file='c'.repeat(64);
+ const rosterReader=async()=>rows.map((r,i)=>({...r,avatar:i===0?{status:'available',ref:file}:{status:'permission-required'}}));
+ let calls=0;
+ const mediaReader=async(r,e,id,f)=>{calls++;assert.equal(id,'test-0');assert.equal(f,file);return {bytes:new Uint8Array([255,216,255,0]),mime:'image/jpeg',filename:'profile.jpg',kind:'avatar'};};
+ const scoped={...deps,rosterReader,mediaReader};
+ const d=await handleAuth(req(url+'&profiles=1'),env,scoped);assert.equal(d.status,200);
+ const html=await d.text(),ref=html.match(/&amp;profile=([a-f0-9]{64})/)[1];
+ assert.match(html,/<img src="\/api\/auth\?directory=light&amp;profiles=1&amp;profile=/);
+ assert.match(html,/Photo permission required/);assert.match(d.headers.get('Content-Security-Policy'),/img-src 'self'/);
+ const path=url+'&profiles=1&profile='+ref+'&module=media&file='+file+'&inline-avatar=1';
+ const ok=await handleAuth(req(path),env,scoped);assert.equal(ok.status,200);assert.equal(ok.headers.get('Content-Type'),'image/jpeg');assert.equal(ok.headers.get('Content-Disposition'),'inline');
+ for(const [u,c,s,status] of [[path,'','same-origin',303],[path,cookie,'cross-site',403],[path.replace('test.icarecrm','icarecrm'),cookie,'same-origin',403],[path.replace(file,'d'.repeat(64)),cookie,'same-origin',404],[path+'&inline-avatar=1',cookie,'same-origin',400]])assert.equal((await handleAuth(req(u,c,s),env,scoped)).status,status);
+ assert.equal(calls,1);
+ const blocked=await handleAuth(req(path),env,{...scoped,rosterReader:async()=>rows.map(r=>({...r,avatar:{status:'permission-required'}}))});assert.equal(blocked.status,404);assert.equal(calls,1);
+});
