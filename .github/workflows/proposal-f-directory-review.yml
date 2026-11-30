@@ -1,0 +1,37 @@
+name: Proposal F read-only directory visual review
+on:
+  push:
+    branches: [v4-proposed-f-auth-checkpoint-fix]
+    paths:
+      - 'proposed-f/integration/read-only-directory.mjs'
+      - 'proposed-f/integration/test-read-only-directory.py'
+      - '.github/workflows/proposal-f-directory-review.yml'
+  pull_request:
+    branches: [v4-proposed-f]
+    paths:
+      - 'proposed-f/integration/read-only-directory.mjs'
+      - 'proposed-f/integration/test-read-only-directory.py'
+      - '.github/workflows/proposal-f-directory-review.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-directory:
+    if: github.ref == 'refs/heads/v4-proposed-f-auth-checkpoint-fix' || github.head_ref == 'v4-proposed-f-auth-checkpoint-fix'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      ICARE_BROWSER_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.51.0
+      - run: node build-pages.mjs
+      - run: python proposed-f/integration/test-read-only-directory.py
