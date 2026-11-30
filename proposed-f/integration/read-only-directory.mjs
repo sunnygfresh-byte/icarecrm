@@ -15,3 +15,22 @@ export function renderReadOnlyDirectory(rows) {
   );
   return `<section class="contacts-directory" aria-label="Client directory, read only"><div class="titleline"><div><div class="eyebrow">Contacts</div><h2>Client directory</h2><p class="muted">Read-only workspace review. Editing and other client modules are not enabled here.</p></div></div><p id="contactCount" class="muted smalltext">${cards.length} of ${cards.length} contacts</p><div class="contact-grid" id="contactResults">${cards.join('')||'<p class="muted">No clients in the saved workspace.</p>'}</div></section>`;
 }
+
+// Attach only to a trusted, already-rendered approved directory container.
+// Preserve the actual root/grid nodes so their inherited theme and runtime classes survive.
+// This helper is staged for synthetic review, never mounted in the editable live demo.
+export function mountReadOnlyDirectory(root, rows) {
+  if(!root?.matches('.contacts-directory'))throw Error('Approved directory not found');
+  const grid=root.querySelector(':scope > .contact-grid');
+  if(!grid)throw Error('Approved contact grid not found');
+  const doc=root.ownerDocument, template=doc.createElement('template');
+  template.innerHTML=renderReadOnlyDirectory(rows);
+  const next=template.content.firstElementChild, nextGrid=next.querySelector(':scope > .contact-grid');
+  if(!nextGrid)throw Error('Invalid directory projection');
+  // Keep root and grid theme attributes; only replace the obsolete children.
+  const children=[...next.children].map(el=>el===nextGrid?grid:el);
+  grid.replaceChildren(...nextGrid.childNodes);
+  root.replaceChildren(...children);
+  root.setAttribute('aria-label','Client directory, read only');
+  return root;
+}
