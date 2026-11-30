@@ -22,3 +22,16 @@ test('all module projections are scoped, inert, read-only and omit unselected da
  assert.equal(projectClientProfile(state,'missing','notes'),null);
  const invalid=structuredClone(state);invalid.notes[0].clientId='unknown';assert.throws(()=>projectClientProfile(invalid,'a','notes'));
 });
+
+test('legacy program schedule is derived for selected client, uses saved status, and does not write',()=>{
+ const s=structuredClone(state);s.clients[0].program='Stronger 50+';s.clients[0].startDate='2026-01-05';s.progress[0].week=1;
+ const before=JSON.stringify(s),p=projectClientProfile(s,'a','events');
+ assert.equal(p.records.length,97);
+ const find=t=>p.records.find(r=>r.title===t);
+ assert.deepEqual(find('W1 · Lower A').fields.find(x=>x[0]==='Date'),['Date','2026-01-05']);
+ assert.deepEqual(find('W1 · Lower A').fields.find(x=>x[0]==='Status'),['Status','Complete']);
+ assert.deepEqual(find('Week 1 check-in').fields.find(x=>x[0]==='Status'),['Status','Complete']);
+ assert.deepEqual(find('Week 16 review').fields.find(x=>x[0]==='Date'),['Date','2026-04-26']);
+ assert.doesNotMatch(JSON.stringify(p),/OTHER_EVENT/);
+ assert.equal(JSON.stringify(s),before);
+});

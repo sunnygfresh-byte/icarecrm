@@ -18,6 +18,25 @@ function values(row,map){
  });
 }
 function scalarEntries(row){if(!object(row))fail();return Object.entries(row).map(([k,v])=>{if(!scalar(v))fail();return [trainingLabel(k),v];});}
+// Match the existing legacy calendarItems schedule. Derived items are never written.
+const days=[0,1,3,4,5],labels=['Lower A','Upper A + incline','Recovery','Lower B','Incline cardio','Upper B + incline','Full rest'];
+function programSchedule(state,clientId){
+ const c=state.clients.find(c=>c.id===clientId);
+ if(c?.program!=='Stronger 50+'||!c.startDate)return [];
+ const start=new Date(c.startDate+'T12:00:00Z');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(c.startDate)||!Number.isFinite(+start)||start.toISOString().slice(0,10)!==c.startDate)fail();
+ const date=n=>new Date(+start+n*86400000).toISOString().slice(0,10);
+ const logs=Object.hasOwn(state.training,clientId)?state.training[clientId].logs:{};
+ const out=[];
+ for(let w=1;w<=16;w++){
+  for(const d of days){
+   const status=logs[w+'-'+d]?.status||'Not logged';
+   out.push({date:date((w-1)*7+d),time:'',title:'W'+w+' · '+labels[d],type:'Training',status:['Complete','Modified'].includes(status)?'Complete':status==='Missed'?'Missed':'Scheduled',details:'Derived from existing program and saved training logs.',derived:true});
+  }
+  out.push({date:date(w*7-1),time:'',title:'Week '+w+' '+(w%4===0?'review':'check-in'),type:w%4===0?'Review':'Check-in',status:state.progress.some(p=>p.clientId===clientId&&p.week===w)?'Complete':'Scheduled',details:'Derived from existing program and saved progress records.',derived:true});
+ }
+ return out;
+}
 export function projectModule(state,clientId,module){
  if(!validReviewModule(module)||module==='media')fail();
  if(module==='training'){
@@ -32,8 +51,11 @@ export function projectModule(state,clientId,module){
    return sessions;
  }
  if(!Array.isArray(state[module]))fail();
- return state[module].filter(r=>r.clientId===clientId).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>{
+ const selected=state[module].filter(r=>r.clientId===clientId);
+ if(module==='events')selected.push(...programSchedule(state,clientId));
+ return selected.sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>{
   const fields=values(r,fieldMap[module]);
+  if(module==='events')fields.push(['Source',r.derived===true?'Generated program schedule':'Saved appointment']);
   if(module==='forms'){
    if(!object(r.answers))fail();
    // Render saved structured answers as inert escaped text, never markup or executable links.

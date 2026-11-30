@@ -11,6 +11,7 @@ on:
       - 'proposed-f/integration/client-media-*.mjs'
       - 'functions/api/auth.js'
       - 'proposed-f/integration/test-read-only-directory.py'
+      - 'proposed-f/integration/test-review-layout.py'
       - '.github/workflows/proposal-f-directory-review.yml'
   pull_request:
     branches: [v4-proposed-f]
@@ -23,6 +24,7 @@ on:
       - 'proposed-f/integration/client-media-*.mjs'
       - 'functions/api/auth.js'
       - 'proposed-f/integration/test-read-only-directory.py'
+      - 'proposed-f/integration/test-review-layout.py'
       - '.github/workflows/proposal-f-directory-review.yml'
 permissions:
   contents: read
@@ -48,3 +50,4 @@ jobs:
       - run: node --test proposed-f/integration/coach-roster-read.test.mjs proposed-f/integration/client-profile-projection.test.mjs proposed-f/integration/client-module-projection.test.mjs proposed-f/integration/client-media-review.test.mjs proposed-f/integration/directory-page.test.mjs
       - run: node build-pages.mjs
       - run: python proposed-f/integration/test-read-only-directory.py
+      - run: python proposed-f/integration/test-review-layout.py
