@@ -24,3 +24,8 @@ test('two synthetic devices cannot blindly overwrite a newer revision',()=>{
  const second=prepareCoachEdit({...args,state:first.next,actualRevision:'r2',expectedRevision:'r2',patch:{title:'Second edit'}});
  assert.equal(second.next.notes[0].body,'New');assert.equal(second.next.notes[0].title,'Second edit');
 });
+
+test('invalid appointment times, status and empty titles cannot be saved',()=>{
+ for(const patch of [{time:'25:00'},{status:'Invalid'},{title:'  '},{time:123}])assert.throws(()=>prepareCoachEdit({...args,module:'events',recordId:'e1',patch}));
+ assert.equal(prepareCoachEdit({...args,module:'events',recordId:'e1',patch:{time:'09:30',status:'Complete'}}).next.events[0].time,'09:30');
+});

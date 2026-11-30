@@ -11,6 +11,9 @@ export function prepareCoachEdit({state,actualRevision,expectedRevision,actor,co
  checkRevision(actualRevision,expectedRevision);
  if(!Object.hasOwn(fields,module)||!patch||Object.getPrototypeOf(patch)!==Object.prototype)fail();
  const keys=Object.keys(patch);
+ if(Object.hasOwn(patch,'title')&&!patch.title?.trim?.())fail();
+ if(module==='events'&&Object.hasOwn(patch,'status')&&!['Scheduled','Complete','Cancelled'].includes(patch.status))fail();
+ if(module==='events'&&Object.hasOwn(patch,'time')&&(typeof patch.time!=='string'||!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$|^$/.test(patch.time)))fail();
  if(!keys.length||keys.some(k=>!fields[module].includes(k)||typeof patch[k]!=='string'||patch[k].length>10000))fail();
  if(!projectClientProfile(state,clientId,module))fail();
  const matches=state[module].filter(r=>r.id===recordId&&r.clientId===clientId);

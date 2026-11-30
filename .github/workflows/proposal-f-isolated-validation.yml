@@ -1,7 +1,7 @@
 name: Proposal F isolated Firebase validation
 on:
   push:
-    branches: [v4-proposed-f]
+    branches: [v4-proposed-f, v4-proposed-f-auth-checkpoint-fix]
     paths:
       - 'proposed-f/**'
       - 'public/proposal-f-assets/**'
@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   emulator-validation:
-    if: github.ref == 'refs/heads/v4-proposed-f'
+    if: github.ref == 'refs/heads/v4-proposed-f' || github.ref == 'refs/heads/v4-proposed-f-auth-checkpoint-fix'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -45,6 +45,9 @@ jobs:
         run: |
           npm run test:rules
           npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only firestore 'node --test authorization/tests/module-rules.test.mjs'
+      - name: Synthetic legacy workspace atomic edit and conflict tests
+        if: github.ref == 'refs/heads/v4-proposed-f-auth-checkpoint-fix'
+        run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only firestore 'node --test integration/legacy-transaction.emulator.test.mjs'
       - name: Build existing loopback browser harness
         run: npm run build
       - name: Install Playwright and verify runner Chrome sandbox
