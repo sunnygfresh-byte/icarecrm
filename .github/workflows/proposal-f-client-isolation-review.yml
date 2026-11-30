@@ -1,13 +1,13 @@
-name: Proposal F client isolation review
+name: Proposal F consolidated client module review
 on:
   push:
-    branches: [v4-client-isolation-review]
+    branches: [v4-client-module-batch-work]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   isolation:
-    if: github.ref == 'refs/heads/v4-client-isolation-review'
+    if: github.ref == 'refs/heads/v4-client-module-batch-work'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     defaults:
@@ -46,11 +46,16 @@ jobs:
           python -m pip install playwright==1.51.0
           test -x /opt/google/chrome/chrome
           test "$(id -u)" -ne 0
-      - name: Build isolated native profile connection
+      - name: Build isolated native module connection
         run: npx --no-install esbuild integration/client-emulator/main.mjs --bundle --platform=browser --format=esm --outfile=integration/client-emulator/bundle.js
-      - name: Verify two authenticated profiles in the approved client UI
+      - name: Verify scoped native client modules, two accounts and revocations
         run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore 'node sync/seed.mjs && python integration/client-emulator/browser_test.py'
       - name: Verify all supported native client module workflows
         run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore 'node sync/seed.mjs && python integration/client-emulator/module_browser_test.py'
+      - name: Verify original locked design layouts and CSP
+        working-directory: .
+        env:
+          ICARE_BROWSER_CHANNEL: chrome
+        run: python proposed-f/revision12/test-preview.py public/index.html
       - name: Record scope
         run: echo 'Synthetic loopback emulator only. Profile and supported native modules, scoped writes, account isolation and revocation. No live rules, records, Cloudinary assets, or production deployment.' >> "$GITHUB_STEP_SUMMARY"
