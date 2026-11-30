@@ -162,7 +162,7 @@ const auth=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signI
 if(!auth.ok)throw Error('Sign-in was not accepted. Check your credentials or Firebase sign-in configuration.');
 let response=await auth.json();token=response.idToken;response=null;if(typeof token!=='string')throw Error('Additional sign-in verification may be required. No session was opened.');
 const check=await fetch('/api/auth',{method:'POST',headers:{Authorization:'Bearer '+token},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',signal:AbortSignal.timeout(20000)});token=null;const data=await check.json();if(!check.ok||data.verified!==true||data.databaseEnabled!==false)throw Error(data.error||'Coach permission verification failed.');
-form.reset();status.textContent='Coach identity verified. Opening Proposal F…';location.replace('/');
+form.reset();status.textContent='Coach identity verified. Opening secure verification checkpoint…';location.replace('/api/auth');
 }catch(e){status.textContent=e.message||'Verification unavailable.';}finally{password='';token=null;button.disabled=false;}});})();</script></body></html>`;
   return new Response(html,{headers:{...(!active?{'Set-Cookie':clearCookie}:{}),'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self' https://identitytoolkit.googleapis.com; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}});
 }
