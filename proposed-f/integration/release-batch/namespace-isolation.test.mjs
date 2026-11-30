@@ -3,7 +3,7 @@ import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,setDoc,updateDoc,deleteDoc,collection,getDocs,serverTimestamp} from 'firebase/firestore';
+import {doc,getDoc,setDoc,updateDoc,deleteDoc,collection,getDocs,serverTimestamp,Bytes} from 'firebase/firestore';
 import {preset} from '../../authorization/policy.mjs';
 let env;
 const coach='synthetic-coach',a='synthetic-client-a',b='synthetic-client-b';
@@ -28,7 +28,7 @@ before(async()=>{
  await env.withSecurityRulesDisabled(async ctx=>{
   const d=ctx.firestore();
   await setDoc(legacy(d),{format:1,count:1,byteLength:3,revision:'original-synthetic',updatedAt:new Date()});
-  await setDoc(chunk(d),{revision:'original-synthetic',payload:new Uint8Array([1,2,3])});
+  await setDoc(chunk(d),{revision:'original-synthetic',payload:Bytes.fromUint8Array(new Uint8Array([1,2,3]))});
   for(const [uid,cid] of [[a,'a'],[b,'b']]){
    await setDoc(v(d,'accounts',uid),{uid,clientId:cid,status:'active',createdAt:new Date(),updatedAt:new Date()});
    await setDoc(v(d,'clientAccountIndex',cid),{uid,clientId:cid});
@@ -62,7 +62,7 @@ test('V4 scoped submissions do not mutate legacy data and cannot cross clients',
  await assertFails(deleteDoc(log(client,'a','new')));
  assert.equal((await assertSucceeds(getDoc(log(admin,'a','new')))).data().reps,8);
  assert.equal((await assertSucceeds(getDoc(legacy(admin)))).data().revision,'original-synthetic');
- assert.ok((await assertSucceeds(getDoc(chunk(admin)))).exists());
+ assert.deepEqual(Array.from((await assertSucceeds(getDoc(chunk(admin)))).data().payload.toUint8Array()),[1,2,3]);
 });
 test('unimplemented candidate channels and old unnamespaced paths stay denied',async()=>{
  for(const d of [db(a),db(coach)]){
