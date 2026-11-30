@@ -68,7 +68,11 @@ try:
   locked.locator('#editorForm [name=title]').fill('Native Proposal F synthetic note')
   locked.locator('#editorForm [name=body]').fill('Committed from the original editor')
   locked.locator('#editorSave').click()
-  expect(locked.locator('body')).to_have_attribute('data-icare-native-save','saved',timeout=30000)
+  try:
+   expect(locked.locator('body')).to_have_attribute('data-icare-native-save','saved',timeout=15000)
+  except Exception:
+   print('NATIVE_SAVE_DIAGNOSTIC',locked.locator('body').evaluate("""e=>({status:e.dataset.icareNativeSave||null,dialogOpen:!!e.ownerDocument.getElementById('editorDialog')?.open,invalid:[...e.ownerDocument.querySelectorAll('#editorForm :invalid')].map(x=>x.name||x.id),saveType:e.ownerDocument.getElementById('editorSave')?.type})"""),'OUTER_STATUS',a.locator('#status').inner_text(),flush=True)
+   raise
   expect(locked.locator('#editorDialog')).to_be_hidden()
   d.locator('#module').select_option('notes')
   expect(d.get_by_role('heading',name='Native Proposal F synthetic note')).to_be_visible(timeout=30000)
