@@ -9,7 +9,7 @@ jobs:
   isolation:
     if: github.ref == 'refs/heads/v4-client-isolation-review'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: proposed-f
@@ -50,5 +50,7 @@ jobs:
         run: npx --no-install esbuild integration/client-emulator/main.mjs --bundle --platform=browser --format=esm --outfile=integration/client-emulator/bundle.js
       - name: Verify two authenticated profiles in the approved client UI
         run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore 'node sync/seed.mjs && python integration/client-emulator/browser_test.py'
+      - name: Verify all supported native client module workflows
+        run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore 'node sync/seed.mjs && python integration/client-emulator/module_browser_test.py'
       - name: Record scope
-        run: echo 'Synthetic loopback emulator only. No live rules, records, media, or deployment. Production isolation remains unverified.' >> "$GITHUB_STEP_SUMMARY"
+        run: echo 'Synthetic loopback emulator only. Profile and supported native modules, scoped writes, account isolation and revocation. No live rules, records, Cloudinary assets, or production deployment.' >> "$GITHUB_STEP_SUMMARY"
