@@ -7,6 +7,8 @@ import {doc,getDocFromServer,runTransaction,Bytes,serverTimestamp,setDoc,deleteD
 import {randomUUID} from 'node:crypto';
 import {encodeWorkspace,decodeWorkspace,readManifest,checkRevision} from '../../firebase-sync.mjs';
 import {prepareCoachEdit} from './offline-coach-edit.mjs';
+import {createSyntheticWorkspaceAdapter} from './synthetic-workspace-adapter.mjs';
+import {readMediaProjection} from './client-media-review.mjs';
 const coach='synthetic-coach',projectId='demo-icare-v4';
 let env;
 const client={id:'a',name:'Synthetic A',email:'a@example.invalid',phone:'',program:'Strength',goal:'',startDate:'',status:'Active',health:'On track',support:'Supported',photoConsent:'Declined'};
@@ -57,4 +59,40 @@ test('anonymous and other identities cannot read or modify the legacy manifest o
   const r=refs(d);await assertFails(getDocFromServer(r.root));await assertFails(getDocFromServer(r.chunk(0)));await assertFails(setDoc(r.root,{format:1,revision:'bad',count:1,byteLength:1,updatedAt:serverTimestamp()}));await assertFails(deleteDoc(r.chunk(0)));
  }
  assert.equal((await pull(db(coach))).state.notes[1].body,'Never change');
+});
+
+test('expanded edit and file operations persist in real emulator, preserve other clients and sync to second session',async()=>{
+ const a=createSyntheticWorkspaceAdapter(db(coach)),b=createSyntheticWorkspaceAdapter(db(coach));
+ let latest=await a.pull();
+ const initial=structuredClone(latest.state);
+ const revs=[];
+ let listenerError=null;
+ const stop=b.watch(r=>revs.push(r),e=>{listenerError=e;});
+ try{
+  const run=async(kind,args)=>{const previous=latest.revision,out=await a.submit(kind,args,previous);latest=await b.pull();assert.equal(latest.revision,out.revision);assert.notEqual(out.revision,previous);return out;};
+  await run('edit',{clientId:'a',module:'clients',recordId:'a',patch:{phone:'555-0100'}});
+  const note=await run('create',{clientId:'a',module:'notes',patch:{title:'Persisted note',body:'Synthetic body',category:'General',date:'2026-01-01'}});
+  const appointment=await run('create',{clientId:'a',module:'events',patch:{title:'Synthetic appointment',date:'2026-01-02',time:'09:30',type:'Consultation',status:'Scheduled',details:'Synthetic'}});
+  const file=await run('attach',{clientId:'a',parentModule:'notes',parentId:note.recordId,filename:'test.pdf',mime:'application/pdf',bytes:new TextEncoder().encode('%PDF-1.4 synthetic')});
+  assert.equal(latest.state.clients[0].phone,'555-0100');
+  assert.equal(latest.state.events.find(r=>r.id===appointment.recordId).time,'09:30');
+  assert.equal(latest.state.resources.find(r=>r.id===file.recordId).noteId,note.recordId);
+  const list=await readMediaProjection(latest.state,'a','synthetic-token');
+  const download=await readMediaProjection(latest.state,'a','synthetic-token',list.find(x=>x.title==='test.pdf').fileRef);
+  assert.equal(new TextDecoder().decode(download.bytes),'%PDF-1.4 synthetic');
+  assert.deepEqual(latest.state.clients[1],initial.clients[1]);assert.deepEqual(latest.state.notes.find(r=>r.id==='n2'),initial.notes.find(r=>r.id==='n2'));
+  await assert.rejects(a.submit('edit',{clientId:'a',module:'notes',recordId:'n2',patch:{body:'Foreign'}},latest.revision));
+  await assert.rejects(a.submit('edit',{clientId:'a',module:'clients',recordId:'a',patch:{phone:'stale'}},'r1'),{code:'crm/conflict'});
+  await assert.rejects(a.submit('attach',{clientId:'a',parentModule:'notes',parentId:note.recordId,filename:'photo.jpg',mime:'image/jpeg',bytes:new Uint8Array([255,216,255])},latest.revision));
+  await assert.rejects(a.submit('edit',{clientId:'a',module:'clients',recordId:'a',patch:{phone:'x'},actor:{uid:coach}},latest.revision));
+  const end=Date.now()+10000;while(!revs.includes(latest.revision)&&!listenerError&&Date.now()<end)await new Promise(r=>setTimeout(r,50));
+  assert.equal(listenerError,null);assert.ok(revs.includes(latest.revision),'Second session did not receive committed revision');
+  assert.deepEqual(await a.pull(),latest);
+ }finally{stop();}
+});
+test('adapter rejects non-emulator configuration and real emulator denies client legacy reads and writes',async()=>{
+ assert.throws(()=>createSyntheticWorkspaceAdapter({app:{options:{projectId:'icare-crm'}}}));
+ const client=createSyntheticWorkspaceAdapter(db('synthetic-client'));
+ await assertFails(client.pull());
+ await assertFails(client.submit('edit',{clientId:'a',module:'clients',recordId:'a',patch:{phone:'unauthorized'}},'r1'));
 });

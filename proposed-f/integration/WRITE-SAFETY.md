@@ -7,3 +7,6 @@ The existing coach-only review remains read-only. The exact approved master HTML
 
 ## Expanded offline candidates
 Profile contact and program fields, progress measurements, form status/summary, notes and appointments now have explicit field validation. Note/appointment creation and PDF/JPEG/PNG/WebP attachments to selected notes/forms are prepared only in memory. No permission changes, deletion, reassignment, photo consent edits, cloud upload or live write endpoint. File checks are limited to type/signature, size and consent; they do not scan malware. Existing schema capacity is enforced. Full live UI binding and real-device acceptance remain pending.
+
+## Isolated persistence adapter
+The synthetic-only adapter runs expanded edit/create/attachment operations inside real Firestore emulator transactions, checking the expected revision before writing. The second session reads persisted bytes and observes the committed revision. Legacy data is still denied to client accounts. The adapter checks demo project and loopback emulator settings, and is not imported by a deployed page. This does not enable live editing or Cloudinary uploads.
