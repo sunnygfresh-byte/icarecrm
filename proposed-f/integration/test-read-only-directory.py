@@ -127,6 +127,28 @@ try:
                     overflow=cards.evaluate_all('es=>es.some(e=>e.scrollWidth>e.clientWidth+2)')
                     assert not overflow,(mode,device)
                     print('PASS',mode,device,'directory class/layout/style parity',flush=True)
+                    # Capture only computed design tokens from synthetic review. No names, IDs,
+                    # workspace contents, credentials, HTML or URLs enter this output.
+                    tokens=directory.evaluate("""e=>{
+                      const d=e.ownerDocument,w=d.defaultView;
+                      const selectors={body:d.body,root:e,heading:e.querySelector('h2'),
+                        eyebrow:e.querySelector('.eyebrow'),description:e.querySelector('.titleline p'),
+                        count:e.querySelector('#contactCount'),grid:e.querySelector('.contact-grid'),
+                        card:e.querySelector('.contact-card'),head:e.querySelector('.contact-head'),
+                        name:e.querySelector('.ws-client-link'),program:e.querySelector('.contact-head p'),
+                        chips:e.querySelector('.chips'),status:e.querySelector('.pill')};
+                      const keys=['display','gap','padding-top','padding-right','padding-bottom','padding-left',
+                        'margin-top','margin-bottom','border-radius','border-top-width','border-top-style',
+                        'border-top-color','box-shadow','background-color','color','font-family',
+                        'font-size','font-weight','line-height','letter-spacing','text-transform',
+                        'text-decoration-line','align-items','justify-content','min-height','overflow-wrap'];
+                      return Object.fromEntries(Object.entries(selectors).map(([k,n])=>{
+                        if(!n) throw Error('Missing token source '+k);
+                        const s=w.getComputedStyle(n);
+                        return [k,Object.fromEntries(keys.map(p=>[p,s.getPropertyValue(p)]))];
+                      }));
+                    }""")
+                    print('DIRECTORY_STYLE_TOKENS '+json.dumps({'mode':mode,'device':device,'tokens':tokens},separators=(',',':')),flush=True)
         finally:
             browser.close()
 finally:
