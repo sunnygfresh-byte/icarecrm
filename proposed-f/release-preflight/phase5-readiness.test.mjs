@@ -1,0 +1,13 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {assessPhase5,gates} from './phase5-readiness.mjs';
+const commit='a'.repeat(40),now=new Date('2026-12-01T21:00:00.000Z');
+const fixture=()=>Object.fromEntries(Object.entries(gates).map(([section,keys])=>[section,{commit,verifiedAt:'2026-12-01T20:00:00.000Z',source:section==='automated'?'ci':'live-owner-review',checks:Object.fromEntries(keys.map(k=>[k,true]))}]));
+const run=evidence=>assessPhase5({candidateCommit:commit,now,evidence});
+test('no evidence cannot pass any release gate',()=>{const r=run();assert.equal(r.readyForOwnerLaunchDecision,false);assert.equal(r.outstanding,Object.values(gates).flat().length);assert.equal(r.productionAuthorized,false);});
+test('all current matching operator attestations only permit a launch decision, never authorization',()=>{const r=run(fixture());assert.equal(r.outstanding,0);assert.equal(r.readyForOwnerLaunchDecision,true);assert.equal(r.productionAuthorized,false);});
+test('CI cannot be substituted for any live evidence',()=>{const e=fixture();for(const k of ['firebase','cloudinary','release'])e[k].source='ci';const r=run(e);assert.equal(r.sections.automated.passed,true);for(const k of ['firebase','cloudinary','release'])assert.equal(r.sections[k].passed,false);});
+test('wrong commit, stale, future, invalid and missing timestamps fail closed',()=>{for(const patch of [{commit:'b'.repeat(40)},{verifiedAt:'2026-11-29T20:00:00.000Z'},{verifiedAt:'2026-12-02T20:00:00.000Z'},{verifiedAt:'2026-02-30T20:00:00.000Z'},{verifiedAt:null}]){const e=fixture();Object.assign(e.firebase,patch);assert.equal(run(e).sections.firebase.passed,false);}});
+test('each individual gate is mandatory and only literal true counts',()=>{for(const [section,keys] of Object.entries(gates))for(const k of keys)for(const value of [false,null,'true',1,undefined]){const e=fixture();e[section].checks[k]=value;const r=run(e);assert.equal(r.readyForOwnerLaunchDecision,false);assert.deepEqual(r.sections[section].missing,[k]);}});
+test('uncertain cleanup and incomplete media backup independently block launch',()=>{const e=fixture();e.cloudinary.checks.cleanupCertain=false;e.release.checks.separateMediaCoverageVerified=false;const r=run(e);assert.equal(r.outstanding,2);assert.equal(r.productionAuthorized,false);});
+test('invalid candidate context is rejected',()=>{assert.throws(()=>assessPhase5({candidateCommit:'main'}));assert.throws(()=>assessPhase5({candidateCommit:commit,now,maxAgeHours:25}));});

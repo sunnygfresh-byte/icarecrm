@@ -33,3 +33,6 @@ Candidate nutrition logs, appointment requests and shared notes now have typed i
 
 ## Phase 5 batch 2 — native client submission and cross-portal review
 The locked native client derivative now binds meal logging, appointment requests and shared notes to the scoped emulator controller. Existing calendar and check-in screens retain their original layout primitives. The coach control harness receives all three streams and can send shared notes; this is not native coach interface parity. Cross-portal browser coverage includes both accounts, responsive light/dark device settings, coach feedback and permission revocation. No real records, deployed rules, Cloudinary or production changes. Live infrastructure and native coach integration remain separate release gates.
+
+## Phase 5.3 + 5.4 consolidated review preparation
+Owner reports batch 5.2 passed. See release-preflight/PHASE5-LIVE-REVIEW.md for one coordinated live review and phase5-readiness.mjs for the fail-closed offline checklist. This batch adds no provider access, deployment, credentials or production writes. Native coach parity, actual deployed rules, live scoped sync, media authorization/coverage and rollback remain unverified. Phase 5.5 requires separate explicit approval.

@@ -40,3 +40,6 @@ This is a development checkpoint, not a production release. The owner subsequent
 - Existing stricter review consent is unchanged. The combined read-only check now verifies JPEG signatures for permitted embedded portraits and exact authenticated hash matches for up to two permitted cloud portraits per request. Returns counts only, no identities, media, identifiers or URLs. No writes, deletions, restore, permissions change or upload.
 - This is not a full decode or a separately stored media backup. Zero attempted means not verified, not passed. Blocked, failed and unattempted files remain unverified. Actual hosted results and separately stored media recovery still require authorized verification. Do not repeat the already confirmed roster or backup solely to gather more counts.
 - CI baseline 46352660073 passed; this new change requires its own green run and hosted staging deployment. Final production and consent decisions remain owner-only.
+
+## Combined Phase 5.3 + 5.4 (2026-12-01)
+See PHASE5-LIVE-REVIEW.md. The offline checklist gates live evidence separately from CI, binds it to the candidate commit and rejects stale/missing attestations. No readiness claim or production authorization is implied. Preserve previously confirmed backup evidence but verify its current applicability and missing media coverage. Native coach feature parity remains outstanding.
