@@ -119,6 +119,18 @@ try:
   # pointer click must open the original modal and commit through Firestore.
   locked.locator('.contacts-directory .ws-client-link[data-client-link=a]').click()
   expect(locked.locator('.ws-content')).to_be_visible(timeout=30000)
+  # Native profile: only email and phone are writable; no photo/consent or identity changes.
+  real_pointer(a,locked.locator('.ws-actions button[data-action="edit:clients:a"]'))
+  expect(locked.locator('#editorDialog')).to_be_visible(timeout=10000)
+  expect(locked.locator('body')).to_have_attribute('data-icare-native-save','ready')
+  expect(locked.locator('#editorForm [name=name]')).to_be_disabled()
+  expect(locked.locator('#editorForm [name=photoConsent]')).to_be_disabled()
+  expect(locked.locator('#editorDelete')).to_be_disabled()
+  locked.locator('#editorForm [name=phone]').fill('555-0166')
+  real_pointer(a,locked.locator('#editorSave'))
+  expect(locked.locator('body')).to_have_attribute('data-icare-native-save','saved',timeout=30000)
+  expect(locked.locator('#editorDialog')).to_be_hidden()
+  expect(d.locator('[name=phone]')).to_have_value('555-0166',timeout=30000)
   locked.locator('button[data-action="wsModule:notes"]').click()
   locked.locator('.ws-content button[data-action="new:notes"]').click()
   try:

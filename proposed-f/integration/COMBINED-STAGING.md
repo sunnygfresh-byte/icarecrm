@@ -36,3 +36,6 @@ The locked native client derivative now binds meal logging, appointment requests
 
 ## Phase 5.3 + 5.4 consolidated review preparation
 Owner reports batch 5.2 passed. See release-preflight/PHASE5-LIVE-REVIEW.md for one coordinated live review and phase5-readiness.mjs for the fail-closed offline checklist. This batch adds no provider access, deployment, credentials or production writes. Native coach parity, actual deployed rules, live scoped sync, media authorization/coverage and rollback remain unverified. Phase 5.5 requires separate explicit approval.
+
+## Combined A+B — incremental native coach contact integration
+The existing contact email/phone fields are wired to the loopback-only transaction adapter, with a real pointer regression and second-session visibility. The locked design assets are unchanged. Contact identity, photo and consent controls remain disabled. CI must confirm this candidate; live Firebase/Cloudinary checks, additional native functionality, and launch authorization remain outstanding. No live access or real records are changed.
