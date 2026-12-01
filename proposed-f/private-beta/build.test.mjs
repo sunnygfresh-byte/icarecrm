@@ -22,3 +22,17 @@ test('build separate static beta package from locked template, using fictional c
  await assert.rejects(buildBeta(c,out));
  }finally{await rm(base,{recursive:true,force:true});}
 });
+
+test('combined package emits only deployable pages, separate rules and integrity manifest',async()=>{
+ const {packageBeta,verifyPackage}=await import('./package.mjs');
+ const {writeFile}=await import('node:fs/promises');
+ const base=await mkdtemp(join(tmpdir(),'icare-beta-package-'));
+ try{
+  const out=join(base,'release');await packageBeta(c,out);
+  assert.deepEqual((await readdir(out)).sort(),['beta.rules','manifest.json','pages']);
+  assert.equal(await verifyPackage(out),true);
+  await assert.rejects(packageBeta(c,out));
+  await writeFile(join(out,'pages','index.html'),'tampered');
+  await assert.rejects(verifyPackage(out),/integrity mismatch/);
+ }finally{await rm(base,{recursive:true,force:true});}
+});

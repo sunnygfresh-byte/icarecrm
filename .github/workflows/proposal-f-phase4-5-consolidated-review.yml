@@ -128,6 +128,8 @@ jobs:
           npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only auth,firestore 'node sync/seed.mjs && python sync/tests/browser_e2e.py'
       - name: Test composed namespaced rules against legacy synthetic workspace
         run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only firestore 'node --test integration/release-batch/namespace-isolation.test.mjs'
+      - name: Verify exact generated private beta rules (isolated emulator only)
+        run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only firestore 'node --test private-beta/rules.emulator.test.mjs'
       - name: Verify isolated two-client isolation matrix
         run: npx --no-install firebase emulators:exec --project demo-icare-v4 --config authorization/firebase.json --only firestore 'node --test authorization/tests/client-isolation-review.test.mjs'
       - name: Build native client module bridge
