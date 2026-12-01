@@ -42,3 +42,6 @@ The existing contact email/phone fields are wired to the loopback-only transacti
 
 ## Consolidated native attachment and additional cross-portal coverage
 Native existing-note/form attachment save uses the synthetic legacy transaction adapter. Additional cross-portal tests exercise workout log, weight measurement and document upload metadata with the native client and existing coach harness, including cross-client visibility and document permission revocation. These are separate synthetic data paths; no claim of native V4 coach parity, live Cloudinary functionality or production readiness. Remaining gates still apply.
+
+## Scoped coach V4 shell increment
+The isolated sync harness can open a locked-template-derived coach shell showing scoped, server-confirmed V4 streams (training, measurements, nutrition, requests, notes, messaging, check-ins and media metadata). Shared note, message and feedback controls use the existing authenticated controller. The consolidated cross-portal browser test now requires the native shell to send the shared note. The original legacy coach integration and its workspace remain separate. This derivative uses existing shell styling but is not full approved design parity; no live adapter, actual Firebase rules, Cloudinary, or production changes are made. CI must confirm this commit.
