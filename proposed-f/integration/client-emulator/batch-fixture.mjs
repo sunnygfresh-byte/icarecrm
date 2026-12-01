@@ -8,11 +8,11 @@ const a='clients/demo-a/',b='clients/demo-b/';
 const now=()=>FieldValue.serverTimestamp();
 switch(process.argv[2]){
  case 'phase5':{
-  await db.doc(a+'permissions/current').update({viewNutrition:true,logNutrition:true,requestAppointment:true,viewSharedNotes:true,submitNotes:true});
+  await db.doc(a+'permissions/current').update({viewNutrition:true,logNutrition:true,requestAppointment:true,viewSharedNotes:true,submitNotes:true,uploadDocuments:true,viewResources:true});
   break;
  }
  case 'phase5-revoke':{
-  await db.doc(a+'permissions/current').update({viewNutrition:false,logNutrition:false,requestAppointment:false,viewSharedNotes:false,submitNotes:false});
+  await db.doc(a+'permissions/current').update({viewNutrition:false,logNutrition:false,requestAppointment:false,viewSharedNotes:false,submitNotes:false,uploadDocuments:false,viewResources:false});
   break;
  }
  case 'prepare':{

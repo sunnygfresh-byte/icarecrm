@@ -18,7 +18,8 @@ const status=s=>{$('status').textContent=s;};
 // Loopback synthetic-only bridge. The source must be the current approved shell,
 // and the existing transaction adapter independently enforces owner and revision.
 window.__icareNativeSubmit=async(source,command,args,revision)=>{
- if(location.origin!=='http://127.0.0.1:4175'||source!==approved.contentWindow||!approvedReady||!coach||busy||dirty||!confirmed||!['edit','create'].includes(command)||!['clients','notes','events','progress','forms'].includes(args?.module)||!['a','b'].includes(args?.clientId))return 'denied';
+ if(location.origin!=='http://127.0.0.1:4175'||source!==approved.contentWindow||!approvedReady||!coach||busy||dirty||!confirmed||!['edit','create','attach'].includes(command)||!['a','b'].includes(args?.clientId))return 'denied';
+ if(command==='attach'){if(!['notes','forms'].includes(args.parentModule))return 'denied';}else if(!['clients','notes','events','progress','forms'].includes(args.module))return 'denied';
  if(args.module==='clients'&&(command!=='edit'||args.recordId!==args.clientId||!args.patch||!Object.keys(args.patch).length||Object.keys(args.patch).some(k=>!['email','phone'].includes(k))))return 'denied';
  const g=generation;busy=true;loadEpoch++;
  try{await adapter.submit(command,structuredClone(args),revision);if(g!==generation)return 'denied';await refresh(g,true);if(g!==generation)return 'denied';status('Saved and confirmed');return 'saved';}

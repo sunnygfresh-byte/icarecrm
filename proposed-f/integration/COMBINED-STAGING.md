@@ -39,3 +39,6 @@ Owner reports batch 5.2 passed. See release-preflight/PHASE5-LIVE-REVIEW.md for 
 
 ## Combined A+B — incremental native coach contact integration
 The existing contact email/phone fields are wired to the loopback-only transaction adapter, with a real pointer regression and second-session visibility. The locked design assets are unchanged. Contact identity, photo and consent controls remain disabled. CI must confirm this candidate; live Firebase/Cloudinary checks, additional native functionality, and launch authorization remain outstanding. No live access or real records are changed.
+
+## Consolidated native attachment and additional cross-portal coverage
+Native existing-note/form attachment save uses the synthetic legacy transaction adapter. Additional cross-portal tests exercise workout log, weight measurement and document upload metadata with the native client and existing coach harness, including cross-client visibility and document permission revocation. These are separate synthetic data paths; no claim of native V4 coach parity, live Cloudinary functionality or production readiness. Remaining gates still apply.

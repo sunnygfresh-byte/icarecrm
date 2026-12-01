@@ -172,6 +172,23 @@ try:
   native_create('forms',{'title':'Native synthetic form','date':'2026-01-05','type':'Weekly check-in','status':'Pending','summary':'Native confirmed form'})
   d.locator('#module').select_option('forms')
   expect(d.get_by_role('heading',name='Native synthetic form')).to_be_visible(timeout=30000)
+  # Attach to the existing native note, then verify independent-session visibility.
+  d.locator('#module').select_option('notes')
+  native_id=d.locator('form').filter(has=d.get_by_role('heading',name='Native Proposal F synthetic note',exact=True)).get_attribute('data-record')
+  assert native_id and native_id!='new'
+  locked.locator('button[data-action="wsModule:notes"]').click()
+  real_pointer(a,locked.locator('button[data-action="edit:notes:'+native_id+'"]').first)
+  expect(locked.locator('#editorDialog')).to_be_visible(timeout=10000)
+  expect(locked.locator('body')).to_have_attribute('data-icare-native-save','ready')
+  locked.locator('#wsFiles').set_input_files({'name':'native-note.pdf','mimeType':'application/pdf','buffer':b'%PDF-1.4 synthetic native'})
+  real_pointer(a,locked.locator('#editorSave'))
+  expect(locked.locator('body')).to_have_attribute('data-icare-native-save','saved',timeout=30000)
+  expect(locked.locator('#editorDialog')).to_be_hidden()
+  d.locator('#module').select_option('resources')
+  expect(d.get_by_role('heading',name='native-note.pdf')).to_be_visible(timeout=30000)
+  d.locator('#client').select_option('b')
+  expect(d.get_by_role('heading',name='native-note.pdf')).to_have_count(0)
+  d.locator('#client').select_option('a')
   # Keep the existing outer editor and attachment regression checks.
   a.locator('#module').select_option('notes')
   form=a.locator('form[data-record=new]')
