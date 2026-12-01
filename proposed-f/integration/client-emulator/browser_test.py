@@ -126,8 +126,9 @@ try:
                 excludes(b,name)
             expect(portal(b).locator("form[data-icare-submit]")).to_have_count(0)
             route(a,"demo-a","nutrition","nutrition")
-            contains(a,"This module is not connected.")
-            expect(portal(a).locator("form[data-icare-submit]")).to_have_count(0)
+            expect(form(a,"logNutrition")).to_be_visible()
+            route(b,"demo-b","nutrition","nutrition")
+            expect(portal(b).locator("form[data-icare-submit]")).to_have_count(0)
             fixture("revoke")
             # A clean new session must enforce updated permissions, even if revocation interrupted the prior one.
             login(a,"client-a@example.test")

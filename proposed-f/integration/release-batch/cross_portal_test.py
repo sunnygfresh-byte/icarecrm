@@ -8,6 +8,7 @@ assert os.environ.get("FIRESTORE_EMULATOR_HOST")=="127.0.0.1:8080"
 COACH="http://127.0.0.1:4174/"
 CLIENT="http://127.0.0.1:4176/"
 servers=[]
+subprocess.run(['node','integration/client-emulator/batch-fixture.mjs','phase5'],check=True)
 try:
     for base,script in [(COACH,"sync/serve.mjs"),(CLIENT,"integration/client-emulator/serve.mjs")]:
         server=subprocess.Popen(["node",script])
@@ -65,6 +66,46 @@ try:
             for page,email in [(a,"client-a@example.test"),(b,"client-b@example.test")]:
                 login(page,CLIENT,email)
                 expect(page.locator("#approved")).to_be_visible(timeout=30000)
+            # New modules use the existing native card/form primitives and real emulator streams.
+            for mode,device in [("light","1440,1080"),("dark","390,844"),("light","768,1024")]:
+                shell=a.frame_locator("#approved")
+                shell.locator("#mode").select_option(mode)
+                shell.locator("#device").select_option(device)
+                for route,module,kind in [("nutrition","nutrition","logNutrition"),("calendar","calendar","requestAppointment"),("forms","checkin","submitNote")]:
+                    go(a,route,module)
+                    expect(form(a,kind)).to_be_visible(timeout=30000)
+            a.frame_locator("#approved").locator("#device").select_option("1440,1080")
+            go(a,"nutrition","nutrition")
+            f=form(a,"logNutrition")
+            f.locator("[name=meal]").select_option("Lunch")
+            f.locator("[name=description]").fill("Phase five synthetic lunch A")
+            f.locator("button").click()
+            coach_row("nutritionLogs","Phase five synthetic lunch A")
+            expect(portal(a).locator("main")).to_contain_text("Phase five synthetic lunch A",timeout=30000)
+            go(b,"nutrition","nutrition")
+            expect(form(b,"logNutrition")).to_have_count(0)
+            expect(portal(b).locator("main")).not_to_contain_text("Phase five synthetic lunch A")
+            go(a,"calendar","calendar")
+            f=form(a,"requestAppointment")
+            f.locator("[name=preferredDate]").fill("2026-12-04")
+            f.locator("[name=details]").fill("Phase five synthetic request A")
+            f.locator("button").click()
+            coach_row("appointmentRequests","Phase five synthetic request A")
+            expect(portal(a).locator("main")).to_contain_text("Phase five synthetic request A",timeout=30000)
+            go(b,"calendar","calendar")
+            expect(form(b,"requestAppointment")).to_have_count(0)
+            expect(portal(b).locator("main")).not_to_contain_text("Phase five synthetic request A")
+            go(a,"forms","checkin")
+            f=form(a,"submitNote")
+            f.locator("[name=text]").fill("Phase five synthetic note A")
+            f.locator("button").click()
+            coach_row("sharedNotes","Phase five synthetic note A")
+            coach.locator("#sharedNote [name=text]").fill("Phase five synthetic coach response A")
+            coach.locator("#sharedNote button").click()
+            expect(portal(a).locator("main")).to_contain_text("Phase five synthetic coach response A",timeout=30000)
+            go(b,"forms","checkin")
+            expect(form(b,"submitNote")).to_have_count(0)
+            expect(portal(b).locator("main")).not_to_contain_text("Phase five synthetic coach response A")
             go(a,"forms","checkin")
             f=form(a,"submitCheckin")
             f.locator("[name=energy]").fill("8")
@@ -102,6 +143,13 @@ try:
             expect(portal(a).locator("main")).to_contain_text("Messaging is not enabled.",timeout=30000)
             expect(form(a,"send")).to_have_count(0,timeout=30000)
             expect(portal(a).locator("main")).not_to_contain_text("Cross-portal private coach note A",timeout=30000)
+            subprocess.run(['node','integration/client-emulator/batch-fixture.mjs','phase5-revoke'],check=True)
+            expect(a.frame_locator("#approved").locator("#route")).to_have_value("clients",timeout=30000)
+            expect(portal(a).locator("body")).to_have_attribute("data-icare-module","profile",timeout=30000)
+            for route,module,kind,secret in [("nutrition","nutrition","logNutrition","Phase five synthetic lunch A"),("calendar","calendar","requestAppointment","Phase five synthetic request A"),("forms","checkin","submitNote","Phase five synthetic coach response A")]:
+                go(a,route,module)
+                expect(form(a,kind)).to_have_count(0,timeout=30000)
+                expect(portal(a).locator("main")).not_to_contain_text(secret)
             a.locator("#signout").click()
             expect(a.locator("#approved")).to_be_hidden()
             expect(b.locator("#approved")).to_be_visible()

@@ -7,6 +7,14 @@ const db=getFirestore(initializeApp({projectId:'demo-icare-v4'}));
 const a='clients/demo-a/',b='clients/demo-b/';
 const now=()=>FieldValue.serverTimestamp();
 switch(process.argv[2]){
+ case 'phase5':{
+  await db.doc(a+'permissions/current').update({viewNutrition:true,logNutrition:true,requestAppointment:true,viewSharedNotes:true,submitNotes:true});
+  break;
+ }
+ case 'phase5-revoke':{
+  await db.doc(a+'permissions/current').update({viewNutrition:false,logNutrition:false,requestAppointment:false,viewSharedNotes:false,submitNotes:false});
+  break;
+ }
  case 'prepare':{
   const batch=db.batch();
   batch.set(db.doc(a+'permissions/current'),preset('Full Coaching Client'));

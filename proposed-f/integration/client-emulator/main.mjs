@@ -4,8 +4,8 @@ import {createSyncController} from '../../sync/controller.mjs';
 if(location.origin!=='http://127.0.0.1:4176')throw Error('Loopback only');
 const $=id=>document.getElementById(id),frame=$('approved'),adapter=syncAdapter();
 const expected={'demo-client-a':'demo-a','demo-client-b':'demo-b'};
-const fields={profile:['clientId','displayName','program','startDate'],contact:['clientId','phone','goal'],programs:['id','title'],workouts:['id','title'],calendar:['id','title','date','time'],trainingLogs:['id','workoutId','reps','weightKg','rpe'],measurements:['id','weightKg'],checkins:['id','energy','reflection','pain'],checkinReviews:['id','checkinId','response'],messages:['id','senderRole','text'],photoConsent:['granted'],photoUploads:['id','filename','mime'],documentUploads:['id','filename','mime']};
-const actions=new Set(['editContact','logTraining','recordWeight','submitCheckin','send','uploadPhoto','uploadDocument']);
+const fields={profile:['clientId','displayName','program','startDate'],contact:['clientId','phone','goal'],programs:['id','title'],workouts:['id','title'],calendar:['id','title','date','time'],trainingLogs:['id','workoutId','reps','weightKg','rpe'],measurements:['id','weightKg'],checkins:['id','energy','reflection','pain'],checkinReviews:['id','checkinId','response'],messages:['id','senderRole','text'],nutritionLogs:['id','meal','description'],appointmentRequests:['id','preferredDate','details'],sharedNotes:['id','authorRole','text'],photoConsent:['granted'],photoUploads:['id','filename','mime'],documentUploads:['id','filename','mime']};
+const actions=new Set(['editContact','logTraining','recordWeight','submitCheckin','send','uploadPhoto','uploadDocument','logNutrition','requestAppointment','submitNote']);
 let own=null,busy=false,generation=0;
 function inner(){
  try{return frame.contentWindow.document.querySelector('#stage iframe')?.contentDocument?.querySelector('#mod')?.contentWindow||null;}catch{return null;}
