@@ -148,11 +148,15 @@ try:
             scoped_shell.locator("#route").select_option("training")
             expect(scoped.locator("body")).to_have_attribute("data-scoped-route","training",timeout=30000)
             training=scoped.locator('form[data-scoped-action="logTraining"]')
+            # Invalid empty submissions must not write; then submit valid values.
+            training.locator("button").click()
+            expect(coach.locator("#status")).to_have_text("Native coach input incomplete or invalid",timeout=30000)
             training.locator("[name=workoutId]").select_option("workout-1")
             training.locator("[name=reps]").fill("12")
             training.locator("[name=weightKg]").fill("32.5")
             training.locator("[name=rpe]").fill("7.5")
             training.locator("button").click()
+            expect(coach.locator("#status")).to_have_text("Native coach save confirmed",timeout=30000)
             log=coach_row("trainingLogs",'"reps": 12')
             assert log["clientId"]=="demo-a" and log["workoutId"]=="workout-1" and log["weightKg"]==32.5
             go(a,"training","train")
@@ -164,6 +168,7 @@ try:
             weight_form=scoped.locator('form[data-scoped-action="recordWeight"]')
             weight_form.locator("[name=weightKg]").fill("81.75")
             weight_form.locator("button").click()
+            expect(coach.locator("#status")).to_have_text("Native coach save confirmed",timeout=30000)
             weight=coach_row("measurements","81.75")
             assert weight["clientId"]=="demo-a"
             go(a,"progress","progress")

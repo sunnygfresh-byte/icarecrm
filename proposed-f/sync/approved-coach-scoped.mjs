@@ -46,8 +46,27 @@ const appCode=String.raw`(()=>{
  }
  route=function(id){if(id==='more'){openDetail('More tools',nav.map(([id,n])=>'<button class="task" data-route="'+id+'">'+n+'</button>').join(''));return;}if(!routeKeys.includes(id))return;selected=id;document.body.classList.remove('momentum-home');document.body.classList.add('momentum-module');navs();document.getElementById('detail')?.close();parent.document.getElementById('route').value=id;show();};
  home=()=>route('home');
- document.addEventListener('click',e=>{const t=e.target.closest('button,a,[data-route]');if(!t)return;if(t.closest('form[data-scoped-action]')&&t.type==='submit')return;const id=t.dataset.route;if(id){e.preventDefault();e.stopImmediatePropagation();route(id);}else if(t.closest('#main')){e.preventDefault();e.stopImmediatePropagation();}},true);
- document.addEventListener('submit',async e=>{e.preventDefault();e.stopImmediatePropagation();const form=e.target,kind=form.dataset.scopedAction;if(!kind||form.dataset.pending||!form.reportValidity())return;const data=read();if(!data)return;form.dataset.pending='1';form.querySelector('button').disabled=true;try{await host.__icareScopedCoachWrite(window,data.clientId,kind,Object.fromEntries(new FormData(form)));host.__icareScopedCoachStatus(window,'Native coach save confirmed');}catch{host.__icareScopedCoachStatus(window,'Native coach save not confirmed');}finally{delete form.dataset.pending;if(form.isConnected)form.querySelector('button').disabled=false;show();}},true);
+ // Handle native save buttons in the capture phase, without relying on the
+ // inherited comparison template's click handlers or a browser default submit.
+ async function save(form){
+  const kind=form?.dataset.scopedAction;if(!kind||!form.isConnected||form.dataset.pending)return;
+  if(!form.reportValidity()){host.__icareScopedCoachStatus?.(window,'Native coach input incomplete or invalid');return;}
+  const data=read();if(!data)return;
+  const input=Object.fromEntries(new FormData(form)),button=form.querySelector('button');
+  form.dataset.pending='1';button.disabled=true;
+  host.__icareScopedCoachStatus?.(window,'Native coach saving');
+  try{await host.__icareScopedCoachWrite(window,data.clientId,kind,input);host.__icareScopedCoachStatus(window,'Native coach save confirmed');}
+  catch{host.__icareScopedCoachStatus?.(window,'Native coach save not confirmed');}
+  finally{delete form.dataset.pending;if(form.isConnected)button.disabled=false;show();}
+ }
+ window.addEventListener('click',e=>{
+  const t=e.target.closest('button,a,[data-route]');if(!t)return;
+  const form=t.closest('form[data-scoped-action]');
+  if(form&&t.type==='submit'){e.preventDefault();e.stopImmediatePropagation();void save(form);return;}
+  const id=t.dataset.route;if(id){e.preventDefault();e.stopImmediatePropagation();route(id);}
+  else if(t.closest('#main')){e.preventDefault();e.stopImmediatePropagation();}
+ },true);
+ window.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();void save(e.target);},true);
  // The comparison shell recreates this frame on route/theme/device changes.
  // Read its selected route before rendering; never reset that selection on load.
  window.__icareScopedRefresh=show;
