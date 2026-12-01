@@ -42,10 +42,10 @@ const shellCode=`(()=>{for(const id of ['role','view','reset'])document.getEleme
 export function createScopedCoachDerivative(bytes){
  if(createHash('sha256').update(bytes).digest('hex')!==HASH)throw Error('Locked design checksum mismatch');
  let html=bytes.toString('utf8');
- const re=/(<script id="coach-app" type="application\\/json">)([\\s\\S]*?)(<\\/script>)/;
+ const re=/(<script id="coach-app" type="application\/json">)([\s\S]*?)(<\/script>)/;
  if(!re.test(html))throw Error('Locked coach shell missing');
  const append=(s,code)=>{if(s.split('</body>').length!==2)throw Error('Unexpected body');return s.replace('</body>','<script>'+code+'</script></body>');};
- html=html.replace(re,(_,a,b,c)=>a+JSON.stringify(append(JSON.parse(b),appCode)).replace(/</g,'\\\\u003c').replace(/>/g,'\\\\u003e')+c);
+ html=html.replace(re,(_,a,b,c)=>a+JSON.stringify(append(JSON.parse(b),appCode)).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c);
  const marker="routes();$('route').value='home';";
  if(html.split(marker).length!==2)throw Error('Unexpected initial route');
  html=html.replace(marker,"$('role').value='coach';$('view').value='single';routes();$('route').value='clients';");
