@@ -5,7 +5,7 @@ import {initializeFirestore,memoryLocalCache} from 'firebase/firestore';
 import {idValid} from '../authorization/policy.mjs';
 import {collection,doc,query,orderBy,limit,onSnapshot,getDocFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {scope,message,checkin,measurement,review,communications} from '../authorization/workflow-model.mjs';
-import {contactInput,trainingLogInput} from '../sync/module-input.mjs';
+import {contactInput,trainingLogInput,nutritionInput,appointmentInput,sharedNoteInput} from '../sync/module-input.mjs';
 export function createProductionCandidateAdapter({firebase,coachUid,expectedOrigin,releaseAuthorized=false}){
  if(releaseAuthorized!==true||location.protocol!=='https:'||location.origin!==expectedOrigin||location.hostname==='v4-proposed-f.icarecrm.pages.dev'||firebase?.projectId!=='icare-crm'||firebase?.authDomain!=='icare-crm.firebaseapp.com'||firebase?.appId!=='1:810573682570:web:501c06f852f0ff91291a73'||!idValid(coachUid)||coachUid==='demo-coach')throw Error('Live V4 configuration not authorized');
  // Require approved deployment and a verified identity. Never fall back to local or legacy data.
@@ -20,7 +20,7 @@ export function createProductionCandidateAdapter({firebase,coachUid,expectedOrig
  const comm=cid=>ref('clients',cid,'communicationAccess','current');
  const col=(cid,kind)=>collection(db,...prefix,'clients',cid,kind);
  const watchDoc=(ref,ok,err)=>{let confirmed=false;return onSnapshot(ref,{includeMetadataChanges:true},s=>{if(s.metadata.fromCache){if(confirmed)err(Error('Connection unavailable'));return;}if(!s.metadata.hasPendingWrites){confirmed=true;ok(s.exists()?s.data():null);}},err);};
- const validKinds=new Set(['messages','checkins','checkinReviews','measurements','trainingLogs']);
+ const validKinds=new Set(['messages','checkins','checkinReviews','measurements','trainingLogs','nutritionLogs','appointmentRequests','sharedNotes']);
  const singletons=new Set(['profile','contact']);
  const lists=new Set(['programs','workouts','calendar']);
  return {...a,
@@ -41,6 +41,9 @@ export function createProductionCandidateAdapter({firebase,coachUid,expectedOrig
     case 'recordWeight':scope(s,cid,'recordMeasurements',coachUid);name='measurements';fields=measurement(input);break;
     case 'reviewCheckin':if(s.role!=='coach')throw Error('Access denied');name='checkinReviews';fields=review(input);break;
     case 'editContact':scope(s,cid,'editContact',coachUid);fields=contactInput(input);await runTransaction(db,async tx=>{if(auth.currentUser?.uid!==s.identity.uid)throw Error('Session changed');tx.set(ref('clients',cid,'contact','current'),{...fields,clientId:cid,updatedAt:serverTimestamp()});});return;
+    case 'logNutrition':if(s.role!=='client')throw Error('Access denied');scope(s,cid,'logNutrition',coachUid);name='nutritionLogs';fields=nutritionInput(input);break;
+    case 'requestAppointment':if(s.role!=='client')throw Error('Access denied');scope(s,cid,'requestAppointment',coachUid);name='appointmentRequests';fields=appointmentInput(input);break;
+    case 'submitNote':scope(s,cid,'submitNotes',coachUid);name='sharedNotes';fields={...sharedNoteInput(input),authorRole:s.role};break;
     case 'logTraining':scope(s,cid,'logTraining',coachUid);name='trainingLogs';fields=trainingLogInput(input);break;
     case 'setMessaging':if(s.role!=='coach')throw Error('Access denied');await runTransaction(db,async tx=>{if(auth.currentUser?.uid!==s.identity.uid)throw Error('Session changed');tx.set(comm(cid),communications(input));});return;
     default:throw Error('Unknown action');}

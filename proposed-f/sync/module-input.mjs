@@ -11,3 +11,9 @@ export function trainingLogInput(v){
  if(!idValid(v.workoutId)||!Number.isInteger(v.reps)||v.reps<0||v.reps>500||!Number.isFinite(v.weightKg)||v.weightKg<0||v.weightKg>1000||!Number.isFinite(v.rpe)||v.rpe<0||v.rpe>10)throw Error('Invalid training log');
  return {workoutId:v.workoutId,reps:v.reps,weightKg:v.weightKg,rpe:v.rpe};
 }
+
+// Phase 5: minimal append-only client submissions; no free-form extra fields.
+const boundedText=(v,max,required=false)=>{if(typeof v!=='string'||v.length>max||(required&&!v.trim()))throw Error('Invalid text');return v.trim();};
+export function nutritionInput(v){exact(v,['meal','description']);if(!['Breakfast','Lunch','Dinner','Snack','Other'].includes(v.meal))throw Error('Invalid meal');return {meal:v.meal,description:boundedText(v.description,1000,true)};}
+export function appointmentInput(v){exact(v,['preferredDate','details']);if(typeof v.preferredDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v.preferredDate))throw Error('Invalid date');const d=new Date(v.preferredDate+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==v.preferredDate)throw Error('Invalid date');return {preferredDate:v.preferredDate,details:boundedText(v.details,1000)};}
+export function sharedNoteInput(v){exact(v,['text']);return {text:boundedText(v.text,2000,true)};}

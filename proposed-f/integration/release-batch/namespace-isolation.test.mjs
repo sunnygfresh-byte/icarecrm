@@ -71,10 +71,32 @@ test('V4 scoped submissions do not mutate legacy data and cannot cross clients',
 });
 test('unimplemented candidate channels and old unnamespaced paths stay denied',async()=>{
  for(const d of [db(a),db(coach)]){
-  for(const k of ['photoUploads','documentUploads','nutrition','nutritionLogs']){
+  for(const k of ['photoUploads','documentUploads','nutrition','privateNotes']){
    await assertFails(setDoc(v(d,'clients','a',k,'new'),{test:true}));
    await assertFails(getDoc(v(d,'clients','a',k,'new')));
   }
   await assertFails(setDoc(doc(d,'clients','a','profile','current'),{test:true}));
  }
+});
+
+test('Phase 5 nutrition, appointment requests and shared notes enforce scope, permission, and immutable ownership',async()=>{
+ const client=db(a),foreign=db(b),admin=db(coach),anon=db(null);
+ const stamped={clientId:'a',createdByUid:a,createdAt:serverTimestamp()};
+ const payloads={nutritionLogs:{meal:'Lunch',description:'Synthetic lunch'},appointmentRequests:{preferredDate:'2026-12-04',details:'Synthetic request'},sharedNotes:{authorRole:'client',text:'Synthetic shared note'}};
+ for(const [kind,fields] of Object.entries(payloads)){
+  const own=d=>v(d,'clients','a',kind,'phase5');
+  await assertSucceeds(setDoc(own(client),{...stamped,...fields}));
+  await assertSucceeds(getDoc(own(client)));await assertSucceeds(getDoc(own(admin)));
+  for(const d of [foreign,anon]){await assertFails(getDoc(own(d)));await assertFails(getDocs(collection(d,...prefix,'clients','a',kind)));await assertFails(setDoc(v(d,'clients','a',kind,'foreign'),{...stamped,...fields}));}
+  await assertFails(setDoc(v(client,'clients','b',kind,'foreign'),{...stamped,...fields,clientId:'b'}));
+  await assertFails(setDoc(v(client,'clients','a',kind,'forged'),{...stamped,...fields,createdByUid:b}));
+  await assertFails(setDoc(v(client,'clients','a',kind,'extra'),{...stamped,...fields,extra:true}));
+  await assertFails(updateDoc(own(client),{clientId:'b'}));await assertFails(deleteDoc(own(client)));
+ }
+ await assertFails(setDoc(v(client,'clients','a','sharedNotes','spoof'),{...stamped,authorRole:'coach',text:'spoof'}));
+ await assertSucceeds(setDoc(v(admin,'clients','a','sharedNotes','coach-note'),{clientId:'a',createdByUid:coach,createdAt:serverTimestamp(),authorRole:'coach',text:'Synthetic coach note'}));
+ const permissions=v(admin,'clients','a','permissions','current');
+ await assertSucceeds(updateDoc(permissions,{viewNutrition:false,logNutrition:false,requestAppointment:false,viewSharedNotes:false,submitNotes:false}));
+ try{for(const [kind,fields] of Object.entries(payloads)){await assertFails(getDoc(v(client,'clients','a',kind,'phase5')));await assertFails(setDoc(v(client,'clients','a',kind,'revoked'),{...stamped,...fields}));}}finally{await assertSucceeds(setDoc(permissions,preset('Full Coaching Client')));}
+ assert.equal((await assertSucceeds(getDoc(legacy(admin)))).data().revision,'original-synthetic');
 });

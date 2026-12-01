@@ -84,5 +84,21 @@ match /icareV4/workspace {
    allow read: if coach() || permitted(cid,'viewProgress');
    allow create: if (coach() || permitted(cid,'recordMeasurements')) && validMeasurement(request.resource.data);
   }
+  // Phase 5 candidate: client-created submissions, immutable and separately permissioned.
+  match /clients/{cid}/nutritionLogs/{recordId} {
+   function validNutrition(d) { return d.keys().hasOnly(['clientId','createdByUid','meal','description','createdAt']) && stamped(d,cid) && d.meal in ['Breakfast','Lunch','Dinner','Snack','Other'] && textField(d.description,1000) && d.description.size()>0; }
+   allow read: if coach() || permitted(cid,'viewNutrition');
+   allow create: if permitted(cid,'logNutrition') && !coach() && validNutrition(request.resource.data);
+  }
+  match /clients/{cid}/appointmentRequests/{recordId} {
+   function validRequest(d) { return d.keys().hasOnly(['clientId','createdByUid','preferredDate','details','createdAt']) && stamped(d,cid) && d.preferredDate is string && d.preferredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && textField(d.details,1000); }
+   allow read: if coach() || permitted(cid,'requestAppointment');
+   allow create: if permitted(cid,'requestAppointment') && !coach() && validRequest(request.resource.data);
+  }
+  match /clients/{cid}/sharedNotes/{recordId} {
+   function validNote(d) { return d.keys().hasOnly(['clientId','createdByUid','authorRole','text','createdAt']) && stamped(d,cid) && textField(d.text,2000) && d.text.size()>0 && ((coach() && d.authorRole=='coach') || (!coach() && d.authorRole=='client')); }
+   allow read: if coach() || permitted(cid,'viewSharedNotes');
+   allow create: if (coach() || permitted(cid,'submitNotes')) && validNote(request.resource.data);
+  }
   match /{document=**} { allow read, write: if false; }
 }

@@ -1,7 +1,7 @@
 // Framework-independent fail-closed controller; identity and scope come from the configured adapter.
 import {idValid,validPermissions} from '../authorization/policy.mjs';
 import {scope} from '../authorization/workflow-model.mjs';
-const channels={messages:null,checkins:'viewCheckins',checkinReviews:'viewCheckins',measurements:'viewProgress',profile:'viewProfile',contact:'viewProfile',programs:'viewPrograms',workouts:'viewWorkouts',calendar:'viewCalendar',trainingLogs:['logTraining','viewProgress']};
+const channels={messages:null,checkins:'viewCheckins',checkinReviews:'viewCheckins',measurements:'viewProgress',profile:'viewProfile',contact:'viewProfile',programs:'viewPrograms',workouts:'viewWorkouts',calendar:'viewCalendar',trainingLogs:['logTraining','viewProgress'],nutritionLogs:'viewNutrition',appointmentRequests:'requestAppointment',sharedNotes:'viewSharedNotes'};
 export function createSyncController({adapter,render,status=()=>{}}){
  const activeChannels=adapter.mediaEnabled?{...channels,photoConsent:null,photoUploads:'viewPhotos',documentUploads:'viewResources'}:channels;
  const coachUid=adapter.coachUid??'demo-coach';if(!idValid(coachUid))throw Error('Invalid configured coach identity');
@@ -39,8 +39,8 @@ export function createSyncController({adapter,render,status=()=>{}}){
   }catch{fail(e,uid)}
  }
  async function write(kind,input){const s=session,cid=target,e=epoch,se=streamEpoch;if(!s||!cid||!current(e,s.identity.uid))throw Error('Access denied');
-  const permissions={send:null,submitCheckin:'submitCheckins',recordWeight:'recordMeasurements',reviewCheckin:null,setMessaging:null,editContact:'editContact',logTraining:'logTraining',...(adapter.mediaEnabled?{uploadPhoto:'uploadPhotos',uploadDocument:'uploadDocuments',setUploadPermissions:null,setPhotoConsent:null}:{})};if(!Object.hasOwn(permissions,kind))throw Error('Unknown action');scope(s,cid,permissions[kind],coachUid);
-  if(s.role==='client'&&((kind==='send'&&!(comm?.read&&comm?.send))||['reviewCheckin','setMessaging','setUploadPermissions','setPhotoConsent'].includes(kind)))throw Error('Access denied');if(s.role==='coach'&&['submitCheckin','uploadPhoto','uploadDocument'].includes(kind))throw Error('Access denied');
+  const permissions={send:null,submitCheckin:'submitCheckins',recordWeight:'recordMeasurements',reviewCheckin:null,setMessaging:null,editContact:'editContact',logTraining:'logTraining',logNutrition:'logNutrition',requestAppointment:'requestAppointment',submitNote:'submitNotes',...(adapter.mediaEnabled?{uploadPhoto:'uploadPhotos',uploadDocument:'uploadDocuments',setUploadPermissions:null,setPhotoConsent:null}:{})};if(!Object.hasOwn(permissions,kind))throw Error('Unknown action');scope(s,cid,permissions[kind],coachUid);
+  if(s.role==='client'&&((kind==='send'&&!(comm?.read&&comm?.send))||['reviewCheckin','setMessaging','setUploadPermissions','setPhotoConsent'].includes(kind)))throw Error('Access denied');if(s.role==='coach'&&['submitCheckin','uploadPhoto','uploadDocument','logNutrition','requestAppointment'].includes(kind))throw Error('Access denied');
   const result=await adapter.write(s,cid,kind,input);if(!current(e,s.identity.uid)||session!==s||target!==cid||streamEpoch!==se)throw Error('Session changed; refresh to check server result');return result;
  }
  return {start(){if(closed)throw Error('Closed');authStop();authStop=adapter.observe(u=>void authenticate(u));},async login(email,pw,remember=false){clear();await adapter.login(email,pw,remember);},async logout(){clear();await adapter.logout();},selectClient,write,dispose(){closed=true;clear();safeStop(authStop);},get session(){return session;},get target(){return target;}};

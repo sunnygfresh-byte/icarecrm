@@ -2,14 +2,14 @@
 import {emulatorAdapter} from '../authorization/firebase-adapter.mjs';
 import {collection,doc,query,orderBy,limit,onSnapshot,getDocFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {scope,message,checkin,measurement,review,communications} from '../authorization/workflow-model.mjs';
-import {contactInput,trainingLogInput} from './module-input.mjs';
+import {contactInput,trainingLogInput,nutritionInput,appointmentInput,sharedNoteInput} from './module-input.mjs';
 import {uploadInput,uploadPermissionInput} from './upload-input.mjs';
 export function syncAdapter(){
  const a=emulatorAdapter(),{db,auth}=a;
  const comm=cid=>doc(db,'clients',cid,'communicationAccess','current');
  const col=(cid,kind)=>collection(db,'clients',cid,kind);
  const watchDoc=(ref,ok,err)=>{let confirmed=false;return onSnapshot(ref,{includeMetadataChanges:true},s=>{if(s.metadata.fromCache){if(confirmed)err(Error('Connection unavailable'));return;}if(!s.metadata.hasPendingWrites){confirmed=true;ok(s.exists()?s.data():null);}},err);};
- const validKinds=new Set(['messages','checkins','checkinReviews','measurements','trainingLogs']);
+ const validKinds=new Set(['messages','checkins','checkinReviews','measurements','trainingLogs','nutritionLogs','appointmentRequests','sharedNotes']);
  const singletons=new Set(['profile','contact']);
  const lists=new Set(['programs','workouts','calendar']);
  const photoConsent=cid=>doc(db,'clients',cid,'photoConsent','current');
@@ -48,6 +48,9 @@ export function syncAdapter(){
     case 'recordWeight':scope(s,cid,'recordMeasurements');name='measurements';fields=measurement(input);break;
     case 'reviewCheckin':if(s.role!=='coach')throw Error('Access denied');name='checkinReviews';fields=review(input);break;
     case 'editContact':scope(s,cid,'editContact');fields=contactInput(input);await runTransaction(db,async tx=>{if(auth.currentUser?.uid!==s.identity.uid)throw Error('Session changed');tx.set(doc(db,'clients',cid,'contact','current'),{...fields,clientId:cid,updatedAt:serverTimestamp()});});return;
+    case 'logNutrition':if(s.role!=='client')throw Error('Access denied');scope(s,cid,'logNutrition');name='nutritionLogs';fields=nutritionInput(input);break;
+    case 'requestAppointment':if(s.role!=='client')throw Error('Access denied');scope(s,cid,'requestAppointment');name='appointmentRequests';fields=appointmentInput(input);break;
+    case 'submitNote':scope(s,cid,'submitNotes');name='sharedNotes';fields={...sharedNoteInput(input),authorRole:s.role};break;
     case 'logTraining':scope(s,cid,'logTraining');name='trainingLogs';fields=trainingLogInput(input);break;
     case 'uploadPhoto':case 'uploadDocument':if(s.role!=='client')throw Error('Access denied');scope(s,cid,kind==='uploadPhoto'?'uploadPhotos':'uploadDocuments');name=kind==='uploadPhoto'?'photoUploads':'documentUploads';fields=uploadInput(input,kind);break;
     case 'setUploadPermissions':if(s.role!=='coach')throw Error('Access denied');fields=uploadPermissionInput(input);await runTransaction(db,async tx=>{const r=doc(db,'clients',cid,'permissions','current');const p=await tx.get(r);if(!p.exists()||auth.currentUser?.uid!==s.identity.uid)throw Error('Access denied');tx.update(r,fields);});return;
