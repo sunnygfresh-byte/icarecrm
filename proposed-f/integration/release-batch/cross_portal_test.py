@@ -131,9 +131,16 @@ try:
             coach_row("sharedNotes","Phase five synthetic note A")
             coach.locator("#openScopedCoach").click()
             scoped_shell=coach.frame_locator("#scopedCoach")
-            scoped_shell.locator("#route").select_option("notes")
             scoped=scoped_shell.frame_locator("#stage iframe")
-            expect(scoped.locator("body")).to_have_attribute("data-scoped-route","notes",timeout=30000)
+            expect(scoped.locator("body")).to_have_attribute("data-scoped-route","clients",timeout=30000)
+            for route in ["training","calendar","progress","notes"]:
+                scoped_shell.locator("#route").select_option(route)
+                expect(scoped.locator("body")).to_have_attribute("data-scoped-route",route,timeout=30000)
+                expect(scoped_shell.locator("#route")).to_have_value(route)
+            for mode in ["dark","light"]:
+                scoped_shell.locator("#mode").select_option(mode)
+                expect(scoped.locator("body")).to_have_attribute("data-scoped-route","notes",timeout=30000)
+                expect(scoped_shell.locator("#route")).to_have_value("notes")
             expect(scoped.locator("#main")).to_contain_text("Phase five synthetic note A",timeout=30000)
             expect(scoped.locator("#main")).to_contain_text("Phase five synthetic lunch A")
             note=scoped.locator('form[data-scoped-action="submitNote"]')

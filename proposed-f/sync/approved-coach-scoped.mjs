@@ -16,7 +16,7 @@ const appCode=String.raw`(()=>{
  }
  function show(){
   const data=read(),root=document.getElementById('main');if(!root)return;
-  if(root.querySelector('form[data-pending="1"]'))return;
+  if(data&&root.querySelector('form[data-pending="1"]'))return;
   root.replaceChildren();document.body.dataset.scopedRoute=selected;
   if(!data){root.append(node('p','Select an authenticated synthetic client.'));return;}
   root.append(node('h2','Coaching workspace · '+data.clientId));
@@ -36,7 +36,11 @@ const appCode=String.raw`(()=>{
  home=()=>route('home');
  document.addEventListener('click',e=>{const t=e.target.closest('button,a,[data-route]');if(!t)return;if(t.closest('form[data-scoped-action]')&&t.type==='submit')return;const id=t.dataset.route;if(id){e.preventDefault();e.stopImmediatePropagation();route(id);}else if(t.closest('#main')){e.preventDefault();e.stopImmediatePropagation();}},true);
  document.addEventListener('submit',async e=>{e.preventDefault();e.stopImmediatePropagation();const form=e.target,kind=form.dataset.scopedAction;if(!kind||form.dataset.pending||!form.reportValidity())return;const data=read();if(!data)return;form.dataset.pending='1';form.querySelector('button').disabled=true;try{await host.__icareScopedCoachWrite(window,data.clientId,kind,Object.fromEntries(new FormData(form)));host.__icareScopedCoachStatus(window,'Native coach save confirmed');}catch{host.__icareScopedCoachStatus(window,'Native coach save not confirmed');}finally{delete form.dataset.pending;if(form.isConnected)form.querySelector('button').disabled=false;show();}},true);
- window.__icareScopedRefresh=show;route('clients');
+ // The comparison shell recreates this frame on route/theme/device changes.
+ // Read its selected route before rendering; never reset that selection on load.
+ window.__icareScopedRefresh=show;
+ const initialRoute=parent.document.getElementById('route')?.value;
+ route(routeKeys.includes(initialRoute)?initialRoute:'clients');
 })();`;
 const shellCode=`(()=>{for(const id of ['role','view','reset'])document.getElementById(id).disabled=true;})();`;
 export function createScopedCoachDerivative(bytes){
