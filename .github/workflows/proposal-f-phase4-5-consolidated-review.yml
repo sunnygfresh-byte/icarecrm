@@ -108,6 +108,8 @@ jobs:
         run: |
           node build-pages.mjs
           python proposed-f/revision12/test-preview.py public/index.html
+      - name: Build isolated beta package with fictional configuration only
+        run: node --test private-beta/build.test.mjs
       - name: Render persisted synthetic workspace in locked coach screens
         if: github.ref == 'refs/heads/v4-phase4-5-consolidated-review'
         working-directory: .

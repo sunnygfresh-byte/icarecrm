@@ -74,13 +74,14 @@ const appCode=String.raw`(()=>{
  route(routeKeys.includes(initialRoute)?initialRoute:'clients');
 })();`;
 const shellCode=`(()=>{for(const id of ['role','view','reset'])document.getElementById(id).disabled=true;})();`;
-export function createScopedCoachDerivative(bytes){
+export function createScopedCoachDerivative(bytes,origin='http://127.0.0.1:4174'){
+ if(origin!=='http://127.0.0.1:4174'&&!/^https:\/\/icare-beta-[a-z0-9-]+\.pages\.dev$/.test(origin))throw Error('Invalid beta origin');
  if(createHash('sha256').update(bytes).digest('hex')!==HASH)throw Error('Locked design checksum mismatch');
  let html=bytes.toString('utf8');
  const re=/(<script id="coach-app" type="application\/json">)([\s\S]*?)(<\/script>)/;
  if(!re.test(html))throw Error('Locked coach shell missing');
  const append=(s,code)=>{if(s.split('</body>').length!==2)throw Error('Unexpected body');return s.replace('</body>','<script>'+code+'</script></body>');};
- html=html.replace(re,(_,a,b,c)=>a+JSON.stringify(append(JSON.parse(b),appCode)).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c);
+ html=html.replace(re,(_,a,b,c)=>a+JSON.stringify(append(JSON.parse(b),appCode.replaceAll('http://127.0.0.1:4174',origin))).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c);
  const marker="routes();$('route').value='home';";
  if(html.split(marker).length!==2)throw Error('Unexpected initial route');
  html=html.replace(marker,"$('role').value='coach';$('view').value='single';routes();$('route').value='clients';");

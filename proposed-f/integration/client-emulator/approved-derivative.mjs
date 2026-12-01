@@ -10,22 +10,23 @@ function replaceJson(html,id,fn){
  if(!re.test(html))throw Error('Missing locked component: '+id);
  return html.replace(re,(_,start,body,end)=>start+JSON.stringify(fn(JSON.parse(body))).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+end);
 }
-export function createApprovedClientDerivative(bytes){
+export function createApprovedClientDerivative(bytes,origin='http://127.0.0.1:4176'){
+ if(origin!=='http://127.0.0.1:4176'&&!/^https:\/\/icare-beta-[a-z0-9-]+\.pages\.dev$/.test(origin))throw Error('Invalid beta origin');
  if(createHash('sha256').update(bytes).digest('hex')!==HASH)throw Error('Locked design checksum mismatch');
  let html=bytes.toString('utf8');
  html=replaceJson(html,'legacy',value=>{
   for(const key of ['clientJourney','clientMonthJourney']){
    if(typeof value[key]!=='string')throw Error('Missing native profile layout');
-   value[key]=append(value[key],moduleCode);
+   value[key]=append(value[key],moduleCode.replaceAll('http://127.0.0.1:4176',origin));
   }
   return value;
  });
- html=replaceJson(html,'app',value=>append(value,appCode));
+ html=replaceJson(html,'app',value=>append(value,appCode.replaceAll('http://127.0.0.1:4176',origin)));
  const marker="routes();$('route').value='home';";
  if(html.split(marker).length!==2)throw Error('Unexpected locked route selector');
  html=html.replace(marker,"$('role').value='client';$('view').value='single';routes();$('route').value='clients';");
  const initialRoute="if(id!=='home')";
  if(html.split(initialRoute).length!==2)throw Error('Unexpected route initialization');
  html=html.replace(initialRoute,'if(true)');
- return append(html,shellCode);
+ return append(html,shellCode.replaceAll('http://127.0.0.1:4176',origin));
 }

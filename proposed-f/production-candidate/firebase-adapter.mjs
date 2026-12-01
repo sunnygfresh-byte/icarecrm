@@ -3,19 +3,27 @@ import {initializeApp} from 'firebase/app';
 import {initializeAuth,inMemoryPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged,reload,getIdTokenResult} from 'firebase/auth';
 import {initializeFirestore,memoryLocalCache} from 'firebase/firestore';
 import {idValid} from '../authorization/policy.mjs';
+import {betaConfig} from '../private-beta/config.mjs';
 import {collection,doc,query,orderBy,limit,onSnapshot,getDocFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {scope,message,checkin,measurement,review,communications} from '../authorization/workflow-model.mjs';
 import {contactInput,trainingLogInput,nutritionInput,appointmentInput,sharedNoteInput} from '../sync/module-input.mjs';
 export function createProductionCandidateAdapter({firebase,coachUid,expectedOrigin,releaseAuthorized=false}){
  if(releaseAuthorized!==true||location.protocol!=='https:'||location.origin!==expectedOrigin||location.hostname==='v4-proposed-f.icarecrm.pages.dev'||firebase?.projectId!=='icare-crm'||firebase?.authDomain!=='icare-crm.firebaseapp.com'||firebase?.appId!=='1:810573682570:web:501c06f852f0ff91291a73'||!idValid(coachUid)||coachUid==='demo-coach')throw Error('Live V4 configuration not authorized');
- // Require approved deployment and a verified identity. Never fall back to local or legacy data.
- const app=initializeApp(firebase,'icare-v4-live'),auth=initializeAuth(app,{persistence:inMemoryPersistence}),db=initializeFirestore(app,{localCache:memoryLocalCache()});
+ return createAdapter(firebase,coachUid,'icare-v4-live');
+}
+export function createPrivateBetaAdapter(input){
+ const c=betaConfig(input);
+ if(location.protocol!=='https:'||location.origin!==c.origin)throw Error('Beta origin mismatch');
+ return createAdapter(c.firebase,c.coachUid,'icare-v4-beta',new Set([c.coachUid,c.clientAUid,c.clientBUid]));
+}
+function createAdapter(firebase,coachUid,appName,allowed=null){
+ const app=initializeApp(firebase,appName),auth=initializeAuth(app,{persistence:inMemoryPersistence}),db=initializeFirestore(app,{localCache:memoryLocalCache()});
  const prefix=['icareV4','workspace'];
  const ref=(...segments)=>doc(db,...prefix,...segments);
  const get=async (...segments)=>{const s=await getDocFromServer(ref(...segments));return s.exists()?s.data():null;};
  const a={coachUid,currentUser:()=>auth.currentUser,observe:fn=>onAuthStateChanged(auth,fn),
  login:(email,password)=>signInWithEmailAndPassword(auth,email,password),logout:()=>signOut(auth),
- verify:async user=>{await reload(user);const token=await getIdTokenResult(user,true);return {uid:user.uid,emailVerified:token.claims.email_verified===true};},
+ verify:async user=>{if(allowed&&!allowed.has(user.uid))throw Error('Beta account not invited');await reload(user);const token=await getIdTokenResult(user,true);return {uid:user.uid,emailVerified:token.claims.email_verified===true};},
  accountFromServer:uid=>get('accounts',uid),reverseFromServer:cid=>get('clientAccountIndex',cid),permissionsFromServer:cid=>get('clients',cid,'permissions','current')};
  const comm=cid=>ref('clients',cid,'communicationAccess','current');
  const col=(cid,kind)=>collection(db,...prefix,'clients',cid,kind);
