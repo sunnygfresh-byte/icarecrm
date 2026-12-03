@@ -1,0 +1,34 @@
+name: Revision 12 baseline and existing package verification
+on:
+  push:
+    branches: [v4-r12-design-baseline-review]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify the previously published archive (not a new candidate)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download icare-beta-v4-multi-native-review --repo "$GITHUB_REPOSITORY" --pattern multi-coach-pages.zip
+          printf '%s  multi-coach-pages.zip\n' '2fafb6367ff9eebca54ab43a2c064498dbae1c7d3657be7cc239f46878901707' | sha256sum --check
+          python - <<'PY'
+          from zipfile import ZipFile
+          from stat import S_ISLNK
+          names=set("404.html _headers _routes.json _worker.js approved-client.html client.html client.js coach.html coach.js harness.css index.html scoped-coach.html".split())
+          with ZipFile("multi-coach-pages.zip") as z:
+              entries=z.infolist()
+              assert len(entries)==len(names) and set(z.namelist())==names
+              assert all(not S_ISLNK(e.external_attr>>16) and e.file_size<20_000_000 for e in entries)
+          print("PASS existing archive checksum and inventory; no deployment")
+          PY
+      - run: node build-pages.mjs
+      - name: Reconstruct exact R12 reference without changing tracked files
+        run: python proposed-f/revision12/recover-baseline-ci.py "$RUNNER_TEMP/r12-baseline" multi-coach-pages.zip
