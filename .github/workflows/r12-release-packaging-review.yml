@@ -1,0 +1,22 @@
+name: Revision 12 release packaging safeguards
+on:
+  push:
+    branches: [v4-r12-combined-engineering-review]
+    paths:
+      - 'proposed-f/multi-coach-review/implementation/prepare-r12-review-package.py'
+      - 'proposed-f/multi-coach-review/implementation/test-r12-review-package.py'
+      - '.github/workflows/r12-release-packaging-review.yml'
+permissions:
+  contents: read
+jobs:
+  package-safeguards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python proposed-f/multi-coach-review/implementation/test-r12-review-package.py
