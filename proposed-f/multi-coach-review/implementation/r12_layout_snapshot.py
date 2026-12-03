@@ -14,7 +14,8 @@ SNAPSHOT="""a=>{
   if(a.role==='coach'?inner.body.dataset.scopedRoute!==a.expected:inner.body.dataset.icareModule!==a.expected||inner.body.dataset.icareProfile!==a.cid)return false;
   const main=inner.querySelector(a.role==='coach'?'#main':'main');
   if(!main||!main.getClientRects().length||inner.defaultView.getComputedStyle(main).visibility==='hidden')return false;
-  if(a.role==='coach'&&!Array.from(main.querySelectorAll('h2')).some(e=>e.textContent==='Coaching workspace · '+a.cid))return false;
+  if(a.role==='coach'&&inner.body.dataset.scopedClient!==a.cid)return {ok:false,reason:'coach-scope-mismatch'};
+  if(a.role==='coach'&&a.route==='home'&&(!main.querySelector('.greeting h1')||main.querySelector('.greeting h1').textContent!=='Coaching overview'))return {ok:false,reason:'coach-home-missing'};
   const metrics=d=>({viewport:d.defaultView.innerWidth,overflow:d.documentElement.scrollWidth>d.defaultView.innerWidth+2});
   const i=metrics(inner),o=metrics(outer),top=metrics(document);
   let slot=null,ok;

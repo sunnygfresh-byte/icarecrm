@@ -16,7 +16,7 @@ origin="https://icare-beta-v4-multi.pages.dev"
 outer="""<!doctype html><script>
 window.model={clientId:'synthetic-a',rows:{profile:[{displayName:'Synthetic A',program:'Foundation',startDate:'2026-12-01'}],contact:[{phone:'5550100',goal:'Strength'}],programs:[],workouts:[],calendar:[],trainingLogs:[],appointmentRequests:[],messages:[],measurements:[],checkins:[],checkinReviews:[],sharedNotes:[],nutritionLogs:[],photoUploads:[],documentUploads:[]}};
 window.writes=[];window.statusText='';window.holdSave=false;window.finishSave=null;
-window.__icareScopedCoachRead=()=>structuredClone(model);
+window.__icareScopedCoachRead=()=>model?structuredClone(model):null;
 window.__icareScopedCoachReady=()=>{};
 window.__icareScopedCoachStatus=(_,s)=>{statusText=s;};
 window.__icareScopedCoachCommunication=async()=>({read:true,send:false});
@@ -51,6 +51,17 @@ with sync_playwright() as p:
  def route_to(name):sf.locator("#route").select_option(name)
  def submit(form):form.evaluate("(f)=>f.requestSubmit()")
  def count():return page.evaluate("writes.length")
+ route_to("home")
+ expect(f.locator("body")).to_have_attribute("data-scoped-client","synthetic-a")
+ expect(f.locator(".greeting h1")).to_have_text("Coaching overview")
+ page.evaluate("window.savedModel=model;model=null")
+ f.locator("body").evaluate("e=>e.ownerDocument.defaultView.__icareScopedRefresh()")
+ expect(f.locator("body")).not_to_have_attribute("data-scoped-client","synthetic-a")
+ assert f.locator("body").get_attribute("data-scoped-client") is None
+ expect(f.locator(".greeting")).to_have_count(0)
+ page.evaluate("model=savedModel")
+ f.locator("body").evaluate("e=>e.ownerDocument.defaultView.__icareScopedRefresh()")
+ expect(f.locator("body")).to_have_attribute("data-scoped-client","synthetic-a")
  for kind,route in (("program","training"),("workout","training"),("appointment","calendar")):
   route_to(route)
   f.get_by_role("button",name="Add "+kind,exact=True).click()
@@ -104,6 +115,7 @@ with sync_playwright() as p:
  page.wait_for_function("typeof finishSave==='function'")
  page.evaluate("model.clientId='synthetic-b';model.rows.measurements=[]")
  f.locator("body").evaluate("e=>e.ownerDocument.defaultView.__icareScopedRefresh()")
+ expect(f.locator("body")).to_have_attribute("data-scoped-client","synthetic-b")
  expect(f.locator("#main")).to_contain_text("synthetic-b")
  expect(f.locator("#main")).not_to_contain_text("synthetic-a")
  page.evaluate("finishSave();holdSave=false")

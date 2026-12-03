@@ -17,6 +17,7 @@ export function connectSessionGuards(directory){
    'if(nextClient!==lastRenderedClient){document.getElementById("detail")?.close();lastRenderedClient=nextClient;}',
    'else if(data&&root.querySelector(\'form[data-pending="1"]\'))return;'
   ].join('\n  '));
+  js=exact(js,'root.replaceChildren();document.body.dataset.scopedRoute=selected;',"root.replaceChildren();document.body.dataset.scopedRoute=selected;delete document.body.dataset.scopedClient;if(data)document.body.dataset.scopedClient=data.clientId;");
   js=exact(js,'const data=read();if(!data||','const data=read();if(!data||(ordinaryTargets.has(form)&&ordinaryTargets.get(form)!==data.clientId)||');
   js=exact(js,"host.__icareScopedCoachStatus(window,'Native coach save confirmed');","if(read()?.clientId!==data.clientId)return;host.__icareScopedCoachStatus(window,'Native coach save confirmed');");
   js=exact(js,"catch{host.__icareScopedCoachStatus?.(window,'Native coach save not confirmed');}","catch{if(read()?.clientId===data.clientId)host.__icareScopedCoachStatus?.(window,'Native coach save not confirmed');}");
