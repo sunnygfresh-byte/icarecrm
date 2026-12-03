@@ -7,7 +7,7 @@ permissions:
 jobs:
   baseline:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,5 +30,15 @@ jobs:
           print("PASS existing archive checksum and inventory; no deployment")
           PY
       - run: node build-pages.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the existing browser regression dependency
+        run: python -m pip install playwright==1.51.0
+      - name: Run locked published preview across 12 role-theme-device layouts and CSP
+        env:
+          ICARE_BROWSER_CHANNEL: chrome
+        run: python proposed-f/revision12/test-preview.py public/index.html
       - name: Reconstruct exact R12 reference without changing tracked files
+        if: ${{ always() }}
         run: python proposed-f/revision12/recover-baseline-ci.py "$RUNNER_TEMP/r12-baseline" multi-coach-pages.zip
