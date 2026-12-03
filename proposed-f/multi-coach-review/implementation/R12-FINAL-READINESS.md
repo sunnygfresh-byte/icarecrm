@@ -1,0 +1,6 @@
+# Final release readiness — continued master batch (HOLD)
+- Offline and actual-config static file hashes must match. The Worker configuration and actual live rules require separate verification; no synthetic artifact may be published.
+- Downloads now enforce the original SHA-256 identity and the same size limits used at upload. If Cloudinary transforms bytes, stop and resolve actual provider behavior rather than relaxing validation.
+- After the master prepare command produces the private review folder, run `node proposed-f/multi-coach-review/implementation/r12-infrastructure-preflight.mjs CHECK-R12-READONLY-RELEASE "<private review directory>"` using already authorized local gh and Cloudflare credentials. It reads the exact protected approval policy, target project and current successful canonical rollback deployment. It never changes or restores a deployment. A successful read-only check does not prove rollback execution.
+- Follow R12-MASTER-RELEASE.md for actual authenticated provider testing, native/full visual acceptance, verified coordinated rules and Pages recovery, final uniquely pinned release, explicit owner approval and deployment.
+- All live checks and final publication are still HOLD. Never change the old promotion pins just to force a deployment. No approval request or new deployment is created by the combined offline workflow.

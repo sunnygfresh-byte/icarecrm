@@ -37,6 +37,15 @@ def archive_pages(pages,output):
         if sorted(z.namelist())!=NAMES or z.testzip() is not None:raise ValueError("Archive integrity failure")
         if {n:sha(z.read(n)) for n in NAMES}!=expected:raise ValueError("Archive content mismatch")
     return expected
+def verify_archive(z):
+    entries=z.infolist()
+    if sorted(i.filename for i in entries)!=NAMES or any(i.is_dir() or stat.S_ISLNK(i.external_attr>>16) or not 0<i.file_size<20_000_000 or i.flag_bits&1 for i in entries):raise ValueError("Invalid archive entries")
+    hashes={}
+    for name in NAMES:
+        raw=z.read(name)
+        if any(marker in raw for marker in (b"synthetic-offline-only",b"__BETA_FIREBASE_WEB_KEY__",b"-----BEGIN PRIVATE KEY-----",b"-----BEGIN RSA PRIVATE KEY-----",b"-----BEGIN EC PRIVATE KEY-----")):raise ValueError("Unsafe package marker")
+        hashes[name]=sha(raw)
+    return hashes
 def verify_review(out):
     manifest=json.loads((out/"release-review-manifest.json").read_text(encoding="utf-8"))
     if manifest.get("status")!="HOLD" or manifest.get("releaseEligible") is not False:raise ValueError("Review manifest must remain HOLD")
@@ -47,8 +56,7 @@ def verify_review(out):
     if digest(archive)!=manifest.get("archiveSHA256"):raise ValueError("Archive hash mismatch")
     if digest(out/"candidate.rules")!=manifest.get("candidateRulesSHA256") or digest(out/"previous.rules")!=ACTIVE:raise ValueError("Rules hash mismatch")
     with ZipFile(archive) as z:
-        if sorted(z.namelist())!=NAMES or z.testzip() is not None:raise ValueError("Archive inventory mismatch")
-        if {n:sha(z.read(n)) for n in NAMES}!=manifest.get("pages"):raise ValueError("Page hash mismatch")
+        if verify_archive(z)!=manifest.get("pages"):raise ValueError("Page hash mismatch")
     return manifest
 def main():
     p=argparse.ArgumentParser(description=__doc__)

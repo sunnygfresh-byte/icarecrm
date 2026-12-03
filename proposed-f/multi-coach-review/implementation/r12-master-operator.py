@@ -1,7 +1,7 @@
 """Single operator entrypoint for R12 preparation and real-provider verification.
 No release publication, rules mutation, deployment, or approval. All outputs remain private HOLD evidence.
 """
-import argparse,importlib.util,json,os,subprocess,sys
+import argparse,importlib.util,json,os,re,subprocess,sys
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[2]
@@ -17,7 +17,15 @@ def check_offline(path,source):
  require(evidence.get("sourceCommit")==source and evidence.get("designSHA256")==package.DESIGN,"Offline evidence is from another source or design")
  require(sorted(evidence.get("files",[]))==package.NAMES,"Offline file inventory mismatch")
  require(sorted(evidence.get("individualFileSHA256",{}))==package.NAMES,"Offline file hash inventory mismatch")
+ require(all(isinstance(v,str) and re.fullmatch("[a-f0-9]{64}",v) for v in evidence["individualFileSHA256"].values()),"Invalid offline file hash")
  return evidence
+def check_candidate_files(evidence,manifest):
+ require(evidence["sourceCommit"]==manifest["sourceCommit"],"Candidate source mismatch")
+ # The Worker uses a synthetic key in CI and the verified public Firebase config locally.
+ # All other staged assets must be identical; actual active rules need separate review.
+ require(set(manifest["pages"])==set(evidence["individualFileSHA256"]),"Candidate inventory mismatch")
+ for name in package.NAMES:
+  if name!="_worker.js":require(evidence["individualFileSHA256"][name]==manifest["pages"][name],"Candidate differs from tested static file: "+name)
 def check_live(evidence,manifest):
  require(evidence.get("scope")=="local execution of exact packaged Worker against real authorized Firebase and Cloudinary","Unexpected live evidence scope")
  require(evidence.get("sourceCommit")==manifest["sourceCommit"] and evidence.get("archiveSHA256")==manifest["archiveSHA256"] and evidence.get("candidateRulesSHA256")==manifest["candidateRulesSHA256"],"Live evidence is for a different package")
@@ -31,16 +39,17 @@ def main():
  for name in ("offline-evidence","review-dir"):verify.add_argument("--"+name,type=Path,required=True)
  status=commands.add_parser("status")
  for name in ("offline-evidence","review-dir"):status.add_argument("--"+name,type=Path,required=True)
- args=p.parse_args();source=current_source();check_offline(args.offline_evidence,source)
+ args=p.parse_args();source=current_source();offline=check_offline(args.offline_evidence,source)
  if args.action=="prepare":
   run=subprocess.run(["node",str(HERE/"prepare-r12-operator.mjs"),"PREPARE-R12-REVIEW",str(args.prior_zip.resolve()),str(args.public_config.resolve()),str(args.out.resolve())],cwd=ROOT)
   require(run.returncode==0,"Read-only operator preparation blocked")
-  require(package.verify_review(args.out)["sourceCommit"]==source,"Review package source mismatch")
+  check_candidate_files(offline,package.verify_review(args.out))
   print("PREPARED: exact-source review archive. HOLD. Live rules authorization still required.")
   return
  folder=args.review_dir.resolve()
  manifest=package.verify_review(folder)
  require(manifest["sourceCommit"]==source,"Review archive is not from current source")
+ check_candidate_files(offline,manifest)
  evidence_path=folder/"live-media-evidence.json"
  if args.action=="verify-media":
   require(not evidence_path.exists(),"Live evidence already exists; use a new review directory for a fresh run")

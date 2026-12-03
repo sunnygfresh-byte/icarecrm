@@ -17,4 +17,12 @@ class Master(unittest.TestCase):
    for change in [{"sourceCommit":"b"*40},{"releaseEligible":True},{"designSHA256":"b"*64},{"files":[]},{"individualFileSHA256":{}}]:
     p.write_text(json.dumps({**e,**change}))
     with self.assertRaises(ValueError):m.check_offline(p,source)
+ def test_actual_config_package_static_files_match_ci(self):
+  hashes={n:"f"*64 for n in m.package.NAMES}
+  e={"sourceCommit":"a"*40,"individualFileSHA256":hashes}
+  manifest={"sourceCommit":"a"*40,"pages":{**hashes,"_worker.js":"e"*64}}
+  m.check_candidate_files(e,manifest)
+  for name in m.package.NAMES:
+   if name!="_worker.js":
+    with self.assertRaises(ValueError):m.check_candidate_files(e,{**manifest,"pages":{**manifest["pages"],name:"d"*64}})
 if __name__=="__main__":unittest.main()

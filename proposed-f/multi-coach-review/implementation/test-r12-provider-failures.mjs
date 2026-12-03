@@ -32,6 +32,16 @@ for(const f of syntheticFiles('a'.repeat(24))){
    const r=await serveMultiMedia(req('GET'),env,async(url,opt)=>{assert.equal(opt.redirect,'manual');return response;},...target,f.kind,id);
    assert.equal(r.status,502);
   }
+  for(const response of [
+   new Response(new Uint8Array([1,2,3]),{headers:{'Content-Type':f.mime}}),
+   new Response(f.bytes,{headers:{'Content-Type':f.mime,'Content-Length':'1'}}),
+   new Response(f.bytes,{headers:{'Content-Type':f.mime,'Content-Length':'99999999'}}),
+   new Response(new Uint8Array(6*1024*1024),{headers:{'Content-Type':f.mime}}),
+   new Response(null,{headers:{'Content-Type':f.mime}})
+  ]){
+   const bad=await serveMultiMedia(req('GET'),env,async()=>response,...target,f.kind,id);
+   assert.equal(bad.status,502);assert.equal(await bad.text(),'');
+  }
   const good=await serveMultiMedia(req('GET'),env,async()=>new Response(f.bytes,{headers:{'Content-Type':f.mime}}),...target,f.kind,id);
   assert.equal(good.status,200);assert.equal(good.headers.get('Cache-Control'),'private, no-store');
   assert.equal(sha(Buffer.from(await good.arrayBuffer())),id);

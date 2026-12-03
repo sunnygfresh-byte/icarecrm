@@ -74,6 +74,20 @@ export async function serveMultiMedia(request,env,fetcher,owner,clientId,kind,di
   if(!result.ok)return reply(result.status===404?404:502);
   const contentType=result.headers.get('Content-Type')?.split(';')[0];
   if(contentType!==mime[kind] && !(resource==='raw'&&contentType==='application/octet-stream'))return reply(502);
-  return new Response(result.body,{headers:{...privateHeaders,'Content-Type':mime[kind],...(resource==='raw'?{'Content-Disposition':'attachment; filename="attachment.pdf"'}:{})}});
+  // The digest is the private asset identity. Never deliver different bytes,
+  // even if a provider returns a successful status and plausible MIME type.
+  const declared=result.headers.get('Content-Length');
+  if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>limit[kind])){await result.body?.cancel();return reply(502);}
+  const reader=result.body?.getReader();if(!reader)return reply(502);
+  const parts=[];let total=0;
+  try{
+    for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;
+      if(total>limit[kind]){await reader.cancel();return reply(502);}parts.push(value);}
+  }catch{return reply(502);}finally{reader.releaseLock();}
+  if(!total||(declared!==null&&Number(declared)!==total))return reply(502);
+  const bytes=new Uint8Array(total);let offset=0;
+  for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
+  if(await sha256(bytes)!==digest)return reply(502);
+  return new Response(bytes,{headers:{...privateHeaders,'Content-Type':mime[kind],...(resource==='raw'?{'Content-Disposition':'attachment; filename="attachment.pdf"'}:{})}});
 }
 
