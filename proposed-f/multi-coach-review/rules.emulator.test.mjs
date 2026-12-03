@@ -1,7 +1,9 @@
 import {before,after,test} from 'node:test';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import {doc,collection,getDocs,getDoc,setDoc,updateDoc,serverTimestamp} from 'firebase/firestore';
-import {multiCoachRules} from './rules.mjs';
+import {combinedRules} from './release-package.mjs';
+import {betaRules} from '../private-beta/rules.mjs';
+const oldConfig={origin:'https://icare-beta-v4.pages.dev',firebase:{projectId:'icare-beta-v4',authDomain:'icare-beta-v4.firebaseapp.com',appId:'1:123:web:abcdef',apiKey:'AIza012345678901234567890123456789'},coachUid:'old-coach',clientAUid:'old-a',clientBUid:'old-b'};
 import {preset} from '../authorization/policy.mjs';
 let env;
 const db=(uid,verified=true)=>uid?env.authenticatedContext(uid,{email_verified:verified}).firestore():env.unauthenticatedContext().firestore();
@@ -10,7 +12,7 @@ const profile=(d,t,c)=>root(d,t,'clients',c,'profile','current');
 const identity=(d,u)=>doc(d,'icareV4Identities',u);
 before(async()=>{
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Loopback emulator required');
- env=await initializeTestEnvironment({projectId:'demo-icare-multicoach',firestore:{rules:await multiCoachRules()}});
+ env=await initializeTestEnvironment({projectId:'demo-icare-multicoach',firestore:{rules:await combinedRules(oldConfig,await betaRules(oldConfig))}});
  await env.clearFirestore();
  await env.withSecurityRulesDisabled(async ctx=>{
   const d=ctx.firestore();
@@ -56,4 +58,22 @@ test('rosters are scoped; membership revocation denies subsequent access',async(
  await env.withSecurityRulesDisabled(async ctx=>updateDoc(identity(ctx.firestore(),'client-a1'),{status:'suspended'}));
  try{await assertFails(getDoc(profile(client,'tenant-a','client-a1')));await assertFails(getDoc(root(client,'tenant-a','accounts','client-a1')));}
  finally{await env.withSecurityRulesDisabled(async ctx=>updateDoc(identity(ctx.firestore(),'client-a1'),{status:'active'}));}
+});
+
+test('combined rules preserve the original beta and deny access between old and new workspaces',async()=>{
+ const old=(d,...p)=>doc(d,'icareV4','workspace',...p);
+ const path=['clients','demo-a','profile','current'];
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const d=ctx.firestore();
+  await setDoc(old(d,'accounts','old-a'),{uid:'old-a',clientId:'demo-a',status:'active',createdAt:new Date(),updatedAt:new Date()});
+  await setDoc(old(d,'clientAccountIndex','demo-a'),{uid:'old-a',clientId:'demo-a'});
+  await setDoc(old(d,'clients','demo-a','permissions','current'),preset('Full Coaching Client'));
+  await setDoc(old(d,...path),{clientId:'demo-a',displayName:'Old synthetic',program:'Demo',startDate:'2026-12-01'});
+ });
+ await assertSucceeds(getDoc(old(db('old-coach'),...path)));
+ await assertSucceeds(getDoc(old(db('old-a'),...path)));
+ await assertFails(getDoc(old(db('old-b'),...path)));
+ await assertFails(getDoc(old(db('coach-a'),...path)));
+ await assertFails(getDoc(profile(db('old-coach'),'tenant-a','client-a1')));
+ await assertFails(getDoc(profile(db('old-a'),'tenant-a','client-a1')));
 });
