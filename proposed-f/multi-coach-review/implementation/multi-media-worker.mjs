@@ -80,7 +80,7 @@ export default {async fetch(request,env){
         return deny(write?204:403);
       }
       const record=await read(consentPath);
-      if(record?.fields?.granted?.booleanValue!==true)return deny(403);
+      if(record?.fields?.granted?.booleanValue!==true||value(record,'clientId')!==cid)return deny(403);
       // The current reciprocal account must still own the consent, including for Coach reads.
       const reverse=await read('icareV4Tenants/'+tenant+'/clientAccountIndex/'+cid);
       const consentingUid=value(record,'uid');

@@ -8,6 +8,7 @@ import {spawnSync} from 'node:child_process';
 import {build} from 'esbuild';
 import {connectViewport} from './r12-connected-viewport.mjs';
 import {connectCoachContact} from './r12-coach-contact.mjs';
+import {connectCoachProfile} from './r12-coach-profile.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const args=process.argv.slice(2);
@@ -55,6 +56,7 @@ with ZipFile(sys.argv[1]) as z:
   run(process.execPath,[join(here,'stage-r12-consent-and-editors.mjs'),checkpoint,assembled,existingRules,consentRules]);
   run(process.execPath,[join(here,'stage-r12-record-edits.mjs'),checkpoint,consentRules,output,output+'.rules']);
   connectCoachContact(output,assembled);
+  connectCoachProfile(output,assembled);
   connectViewport(output);
   const worker=readFileSync(join(here,'multi-media-worker.mjs'),'utf8');
   assert.equal(worker.split('__BETA_FIREBASE_WEB_KEY__').length,2,'Missing or duplicate Worker configuration marker');
