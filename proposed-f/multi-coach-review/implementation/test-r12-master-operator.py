@@ -31,4 +31,10 @@ class Master(unittest.TestCase):
   m.verify_firebase_evidence(e,manifest)
   for change in [{"assertions":135},{"sourceCommit":"d"*40},{"readAuthorization":"FAIL"},{"releaseEligible":True}]:
    with self.assertRaises(ValueError):m.verify_firebase_evidence({**e,**change},manifest)
+ def test_sync_evidence_exact_candidate(self):
+  manifest={"sourceCommit":"a"*40,"archiveSHA256":"b"*64,"candidateRulesSHA256":"c"*64}
+  e={**manifest,"scope":"actual Firebase create-only synthetic fixtures and revision updates; direct REST, not browser sync","synchronization":"PASS","assertions":202,"created":20,"updated":6,"syntheticFixturesRetained":True,"releaseEligible":False,"deployment":"NOT EXECUTED"}
+  m.verify_sync_evidence(e,manifest)
+  for change in [{"assertions":201},{"created":19},{"updated":5},{"archiveSHA256":"d"*64},{"releaseEligible":True}]:
+   with self.assertRaises(ValueError):m.verify_sync_evidence({**e,**change},manifest)
 if __name__=="__main__":unittest.main()
