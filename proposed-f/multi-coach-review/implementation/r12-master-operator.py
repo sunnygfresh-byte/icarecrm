@@ -30,6 +30,10 @@ def check_live(evidence,manifest):
  require(evidence.get("scope")=="local execution of exact packaged Worker against real authorized Firebase and Cloudinary","Unexpected live evidence scope")
  require(evidence.get("sourceCommit")==manifest["sourceCommit"] and evidence.get("archiveSHA256")==manifest["archiveSHA256"] and evidence.get("candidateRulesSHA256")==manifest["candidateRulesSHA256"],"Live evidence is for a different package")
  require(evidence.get("mediaConsent")=="PASS" and evidence.get("releaseEligible") is False and evidence.get("deployment")=="NOT TESTED","Live media gates not verified")
+def verify_firebase_evidence(e,manifest):
+ require(e.get("scope")=="actual Firebase read-only synthetic access; no writes or hosted browser verification","Unexpected Firebase evidence scope")
+ require(all(e.get(k)==manifest[k] for k in ("sourceCommit","archiveSHA256","candidateRulesSHA256")),"Firebase evidence belongs to another candidate")
+ require(e.get("readAuthorization")=="PASS" and e.get("assertions")==136 and e.get("releaseEligible") is False and e.get("deployment")=="NOT EXECUTED","Incomplete Firebase read evidence")
 def main():
  p=argparse.ArgumentParser(description=__doc__)
  commands=p.add_subparsers(dest="action",required=True)
@@ -37,6 +41,8 @@ def main():
  for name in ("offline-evidence","prior-zip","public-config","out"):prepare.add_argument("--"+name,type=Path,required=True)
  verify=commands.add_parser("verify-media")
  for name in ("offline-evidence","review-dir"):verify.add_argument("--"+name,type=Path,required=True)
+ firebase=commands.add_parser("verify-firebase")
+ for name in ("offline-evidence","review-dir"):firebase.add_argument("--"+name,type=Path,required=True)
  status=commands.add_parser("status")
  for name in ("offline-evidence","review-dir"):status.add_argument("--"+name,type=Path,required=True)
  args=p.parse_args();source=current_source();offline=check_offline(args.offline_evidence,source)
@@ -51,6 +57,11 @@ def main():
  require(manifest["sourceCommit"]==source,"Review archive is not from current source")
  check_candidate_files(offline,manifest)
  evidence_path=folder/"live-media-evidence.json"
+ if args.action=="verify-firebase":
+  result=subprocess.run(["node",str(HERE/"r12-live-firebase-read-operator.mjs"),"VERIFY-R12-DEDICATED-SYNTHETIC-READS",str(folder)],cwd=ROOT)
+  require(result.returncode==0,"Live read-only Firebase verification blocked")
+  verify_firebase_evidence(json.loads((folder/"live-firebase-read-evidence.json").read_text()),manifest)
+  return
  if args.action=="verify-media":
   require(not evidence_path.exists(),"Live evidence already exists; use a new review directory for a fresh run")
   # ID tokens are passed exclusively through inherited stdin. Child output is captured
@@ -65,9 +76,11 @@ def main():
   with os.fdopen(fd,"w") as f:json.dump(fields,f,indent=2);f.write("\n")
   print("PASS: actual Cloudinary media evidence retained for exact candidate. HOLD.")
  else:
+  firebase_path=folder/"live-firebase-read-evidence.json";firebase_verified=False
+  if firebase_path.exists():verify_firebase_evidence(json.loads(firebase_path.read_text()),manifest);firebase_verified=True
   verified=False
   if evidence_path.exists():check_live(json.loads(evidence_path.read_text()),manifest);verified=True
-  print(json.dumps({"sourceCommit":source,"archiveSHA256":manifest["archiveSHA256"],"candidateRulesSHA256":manifest["candidateRulesSHA256"],"offlineAcceptance":"matching evidence file; verify run in GitHub","liveMedia":"PASS evidence present" if verified else "PENDING","fullConnectedParity":"REQUIRES INDEPENDENT AUTHENTICATED REVIEW","rollback":"REQUIRES VERIFIED LIVE RESTORE PLAN","ownerApproval":"NOT REQUESTED","deployment":"NOT EXECUTED","status":"HOLD","releaseEligible":False},indent=2))
+  print(json.dumps({"sourceCommit":source,"archiveSHA256":manifest["archiveSHA256"],"candidateRulesSHA256":manifest["candidateRulesSHA256"],"offlineAcceptance":"matching evidence file; verify run in GitHub","liveMedia":"PASS evidence present" if verified else "PENDING","liveFirebaseReads":"PASS evidence present" if firebase_verified else "PENDING","fullConnectedParity":"REQUIRES INDEPENDENT AUTHENTICATED REVIEW","rollback":"REQUIRES VERIFIED LIVE RESTORE PLAN","ownerApproval":"NOT REQUESTED","deployment":"NOT EXECUTED","status":"HOLD","releaseEligible":False},indent=2))
 if __name__=="__main__":
  try:main()
  except (ValueError,KeyError,OSError,subprocess.SubprocessError) as exc:

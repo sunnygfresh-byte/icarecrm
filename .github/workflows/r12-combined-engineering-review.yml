@@ -38,6 +38,8 @@ jobs:
           node --test proposed-f/multi-coach-review/implementation/test-r12-infrastructure-preflight.mjs
           node --check proposed-f/multi-coach-review/implementation/prepare-r12-operator.mjs
           node --check proposed-f/multi-coach-review/implementation/r12-live-media-operator.mjs
+          node --check proposed-f/multi-coach-review/implementation/r12-live-firebase-read-operator.mjs
+          node --test proposed-f/multi-coach-review/implementation/test-r12-live-firebase-domain.mjs
           node --test proposed-f/multi-coach-review/implementation/test-r12-live-media-fixtures.mjs
       - name: Fetch pinned existing archive
         env:

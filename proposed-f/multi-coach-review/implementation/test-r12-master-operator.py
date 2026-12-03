@@ -25,4 +25,10 @@ class Master(unittest.TestCase):
   for name in m.package.NAMES:
    if name!="_worker.js":
     with self.assertRaises(ValueError):m.check_candidate_files(e,{**manifest,"pages":{**manifest["pages"],name:"d"*64}})
+ def test_firebase_read_evidence_exact_candidate(self):
+  manifest={"sourceCommit":"a"*40,"archiveSHA256":"b"*64,"candidateRulesSHA256":"c"*64}
+  e={**manifest,"scope":"actual Firebase read-only synthetic access; no writes or hosted browser verification","readAuthorization":"PASS","assertions":136,"releaseEligible":False,"deployment":"NOT EXECUTED"}
+  m.verify_firebase_evidence(e,manifest)
+  for change in [{"assertions":135},{"sourceCommit":"d"*40},{"readAuthorization":"FAIL"},{"releaseEligible":True}]:
+   with self.assertRaises(ValueError):m.verify_firebase_evidence({**e,**change},manifest)
 if __name__=="__main__":unittest.main()
