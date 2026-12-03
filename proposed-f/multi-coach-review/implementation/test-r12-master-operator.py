@@ -37,4 +37,10 @@ class Master(unittest.TestCase):
   m.verify_sync_evidence(e,manifest)
   for change in [{"assertions":201},{"created":19},{"updated":5},{"archiveSHA256":"d"*64},{"releaseEligible":True}]:
    with self.assertRaises(ValueError):m.verify_sync_evidence({**e,**change},manifest)
+ def test_browser_evidence_exact_candidate(self):
+  manifest={"sourceCommit":"a"*40,"archiveSHA256":"b"*64,"candidateRulesSHA256":"c"*64}
+  e={**manifest,"scope":"authenticated synthetic browser routes using exact locally intercepted candidate assets; not hosted deployment or pixel parity","browserAcceptance":"PASS","assertions":504,"releaseEligible":False,"deployment":"NOT EXECUTED"}
+  m.verify_browser_evidence(e,manifest)
+  for change in [{"assertions":503},{"sourceCommit":"d"*40},{"browserAcceptance":"FAIL"},{"releaseEligible":True}]:
+   with self.assertRaises(ValueError):m.verify_browser_evidence({**e,**change},manifest)
 if __name__=="__main__":unittest.main()

@@ -4,12 +4,13 @@ Not authenticated, not a pixel-exact visual comparison, never reaches a live ser
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
+from r12_layout_snapshot import ROUTES,check_route
 root=Path(sys.argv[1])
 origin="https://icare-beta-v4-multi.pages.dev"
 rows={"profile":[{"displayName":"Synthetic client","program":"Foundation","startDate":"2026-12-01"}],"contact":[{"phone":"5550100","goal":"Synthetic goal"}],"programs":[{"title":"Foundation"}],"workouts":[{"id":"synthetic-workout","title":"Synthetic workout"}],"calendar":[{"title":"Synthetic appointment","date":"2026-12-16","time":"10:00"}],"checkins":[],"messages":[],"nutritionLogs":[],"trainingLogs":[],"appointmentRequests":[],"measurements":[],"checkinReviews":[],"sharedNotes":[],"photoUploads":[],"documentUploads":[]}
 import json
 model={"clientId":"synthetic-client","displayName":"Synthetic client","program":"Foundation","startDate":"2026-12-01","permissions":{k:True for k in ["viewProfile","editContact","viewCalendar","requestAppointment","viewPrograms","viewWorkouts","logTraining","completeWorkout","recordMeasurements","viewProgress","uploadPhotos","viewPhotos","uploadDocuments","viewResources","completeOnboarding","submitCheckins","viewCheckins","viewNutrition","logNutrition","viewSharedNotes","submitNotes","exportOwn"]},"rows":rows,"canSend":True}
-routes={"coach":{"home":"home","clients":"clients","training":"training","calendar":"calendar","messages":"messages","progress":"progress","forms":"forms","notes":"notes","backups":"backups"},"client":{"home":"home","clients":"profile","training":"train","calendar":"calendar","messages":"messages","progress":"progress","forms":"checkin","photos":"photos","nutrition":"nutrition"}}
+routes=ROUTES
 csp=None
 lines=(root/"_headers").read_text(encoding="utf8").splitlines()
 for i,line in enumerate(lines[:-1]):
@@ -46,27 +47,9 @@ with sync_playwright() as p:
      for route,expected in routes[role].items():
       count+=1
       try:
-       portal.locator("#route").select_option(route)
-       body=inner.locator("body")
-       expect(body).to_have_attribute("data-scoped-route" if role=="coach" else "data-icare-module",expected)
-       if role=="client":expect(body).to_have_attribute("data-icare-profile","synthetic-client")
-       main=inner.locator("#main" if role=="coach" else "main")
-       expect(main).to_be_visible()
-       metrics=body.evaluate("b=>({viewport:b.ownerDocument.defaultView.innerWidth,overflow:b.ownerDocument.documentElement.scrollWidth>b.ownerDocument.defaultView.innerWidth+2})")
-       outer=frame.locator("body").evaluate("b=>({viewport:b.ownerDocument.defaultView.innerWidth,overflow:b.ownerDocument.documentElement.scrollWidth>b.ownerDocument.defaultView.innerWidth+2})")
-       top_over=page.evaluate("document.documentElement.scrollWidth>innerWidth+2")
-       if role=="client":
-        # Preserve the approved sidebar and gutters. The nested frame occupies
-        # its parent content column, not the entire device screen.
-        slot=frame.locator("#mod").evaluate("""e=>{const r=e.getBoundingClientRect(),p=e.parentElement,c=getComputedStyle(p),v=e.ownerDocument.defaultView.innerWidth;
-         return {width:e.clientWidth,actual:r.width,left:r.left,right:r.right,parentContent:p.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight),viewport:v}}""")
-        slot_ok=abs(metrics["viewport"]-slot["width"])<=2 and abs(slot["actual"]-slot["parentContent"])<=4 and slot["left"]>=-2 and slot["right"]<=slot["viewport"]+2
-        # Guard against accidentally collapsing the whole content area.
-        slot_ok=slot_ok and slot["width"]>=width-(360 if width>=1100 else 72)
-       else:slot_ok=width-24<=metrics["viewport"]<=width
-       if top_over or outer["overflow"] or not width-24<=outer["viewport"]<=width or metrics["overflow"] or not slot_ok:failures.append((engine,role,width,mode,route,"layout",metrics,outer,slot if role=="client" else None))
+       check_route(page,"#portal",role,route,mode,width,"synthetic-client")
       except Exception as exc:
-       failures.append((engine,role,width,mode,route,type(exc).__name__))
+       failures.append((engine,role,width,mode,route,type(exc).__name__,str(exc)[:350]))
      print("MATRIX",engine,role,width,mode,"checked",len(routes[role]),flush=True)
    if errors:failures.append((engine,role,"uncaught browser errors",errors[:5]))
    page.close()
