@@ -9,7 +9,7 @@ export async function multiCoachRules(){
   function member(role) { return request.auth != null && request.auth.token.email_verified == true && exists(identityPath()) && get(identityPath()).data.tenantId == tenantId && get(identityPath()).data.role == role && get(identityPath()).data.status == 'active'; }
   function coach() { return member('coach'); }`);
  exact("function signed() { return request.auth != null && request.auth.token.email_verified == true; }","function signed() { return member('client'); }");
- exact("d.uid != '__V4_REVIEWED_COACH_UID__' && ","");
+ exact("uid != '__V4_REVIEWED_COACH_UID__' && ","");
  exact("allow get: if coach() || (request.auth != null && request.auth.uid == uid);","allow get: if coach() || (signed() && request.auth.uid == uid);");
  // Trusted beta operator provisions memberships and reciprocal account mappings.
  exact("allow create: if coach() && validAccount(request.resource.data,uid) && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time && !exists(indexPath(request.resource.data.clientId)) && getAfter(indexPath(request.resource.data.clientId)).data.uid == uid && getAfter(indexPath(request.resource.data.clientId)).data.clientId == request.resource.data.clientId && permissionShape(getAfter(permissionPath(request.resource.data.clientId)).data);","allow create: if false;");
