@@ -25,7 +25,14 @@ assert(!workerCode.includes('synthetic-offline-only')&&!workerCode.includes('__B
 const worker=(await import('data:text/javascript;base64,'+extraction.stdout.toString('base64'))).default;
 const env=Object.fromEntries(['CLOUDINARY_CLOUD_NAME','CLOUDINARY_API_KEY','CLOUDINARY_API_SECRET'].map(k=>[k,process.env[k]]));
 assert(Object.values(env).every(x=>typeof x==='string'&&x.trim()),'Use existing authorized local provider environment');
-const input=JSON.parse(await readFile(0,'utf8'));
+const chunks=[];let inputSize=0;
+for await(const part of process.stdin){
+ const b=Buffer.from(part);inputSize+=b.length;
+ if(inputSize>20000)throw Error('Synthetic token input too large');
+ chunks.push(b);
+}
+let input;try{input=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw Error('Invalid local token JSON');}
+chunks.length=0;
 assert(input&&Object.keys(input).sort().join(',')==='clientA,clientB,coachA,coachB');
 for(const v of Object.values(input))assert(typeof v==='string'&&/^[\w.-]{1,4096}$/.test(v),'Provide short-lived ID tokens from the dedicated synthetic operator accounts through stdin only');
 assert.equal(new Set(Object.values(input)).size,4);
@@ -100,9 +107,11 @@ try{
    for(const actor of [null,actors.coachB,actors.clientB])await status(call(kind,id,actor),403);
   }finally{
    if(revokeNeeded){
+    const failedStep=step;
     step=kind+' withdraw consent';
     await status(call(kind,'consent',a,'POST','false','application/json'),204);
     assert.equal((await(await status(call(kind,'consent',a),200)).json()).granted,false);
+    step=failedStep;
    }
   }
   step=kind+' verify access denied after withdrawal';
