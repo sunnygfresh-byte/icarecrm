@@ -30,4 +30,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download icare-beta-v4-multi-native-review --repo "$GITHUB_REPOSITORY" --pattern multi-coach-pages.zip
       - name: Rebuild staged candidate and run integrated offline regressions
+        env:
+          ICARE_OFFLINE_EVIDENCE_PATH: r12-offline-evidence.json
         run: node proposed-f/multi-coach-review/implementation/r12-combined-offline.mjs multi-coach-pages.zip
+      - name: Retain redacted offline evidence (not a deployable archive)
+        uses: actions/upload-artifact@v4
+        with:
+          name: r12-offline-evidence-${{ github.sha }}
+          path: r12-offline-evidence.json
+          retention-days: 7
+          if-no-files-found: error

@@ -49,6 +49,7 @@ try{
  run('python3',[join(here,'test-r12-media-browser.py'),candidate]);
  run('python3',[join(here,'test-r12-dashboard-admin-browser.py'),candidate]);
  run('python3',[join(here,'test-r12-cross-browser-media.py'),candidate]);
+ run('python3',[join(here,'test-r12-coach-editor-browser.py'),candidate]);
  console.log('PASS: rebuilt staged candidate with synthetic emulator rules, exact design input and native Coach contact binding. Not release-ready.');
  node(join(here,'test-r12-media-access.mjs'),join(candidate,'_worker.js'));
  let pdf=readFileSync(join(here,'test-r12-media-access.mjs'),'utf8').replaceAll('client-photo','client-document').replaceAll('uploadPhotos','uploadDocuments').replaceAll('viewPhotos','viewResources').replaceAll('image/png','application/pdf').replaceAll("resource_type:'image'","resource_type:'raw'");
@@ -65,5 +66,7 @@ try{
  // Inventory and checksum of an offline-only package. No release or deployment is created.
  const zip=join(tmp,'offline-candidate.zip');
  run('python3',['-c','from pathlib import Path\nfrom zipfile import ZipFile, ZIP_DEFLATED\nimport sys\np=Path(sys.argv[1])\nwith ZipFile(sys.argv[2],"w",ZIP_DEFLATED) as z:\n for f in sorted(p.iterdir()): z.write(f,f.name)\nwith ZipFile(sys.argv[2]) as z: assert z.testzip() is None',candidate,zip]);
- console.log(JSON.stringify({scope:'offline-only; not deployable',releaseEligible:false,zipSHA256:digest(readFileSync(zip)),files:expected,rulesSHA256:digest(readFileSync(rules))}));
+ const report={scope:'offline-only; not deployable',releaseEligible:false,sourceCommit:process.env.GITHUB_SHA||null,designSHA256:digest(readFileSync(locked)),zipSHA256:digest(readFileSync(zip)),files:expected,individualFileSHA256:Object.fromEntries(expected.map(name=>[name,digest(readFileSync(join(candidate,name)))])),rulesSHA256:digest(readFileSync(rules)),liveProvider:'NOT TESTED',nativeFullParity:'NOT VERIFIED',ownerApproval:'NOT REQUESTED',deployment:'NOT EXECUTED'};
+ console.log(JSON.stringify(report));
+ if(process.env.ICARE_OFFLINE_EVIDENCE_PATH)writeFileSync(process.env.ICARE_OFFLINE_EVIDENCE_PATH,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
 }finally{rmSync(tmp,{recursive:true,force:true});}

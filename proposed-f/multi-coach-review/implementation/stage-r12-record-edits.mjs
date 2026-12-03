@@ -52,9 +52,10 @@ edit('scoped-coach.html',html=>{
   return html.replace(re,(_,a,b,c)=>{
     let js=JSON.parse(b);
     js=exact(js,'function openNativeEditor(action){',`const editorUpdates={createProgram:'updateProgram',createWorkout:'updateWorkout',createAppointment:'updateAppointment'};
- const editorsByButton=new WeakMap();
+ const editorsByButton=new WeakMap(),editorTargets=new WeakMap();
  function openNativeEditor(action,row){`);
     js=exact(js,'form.dataset.scopedAction=action;',`form.dataset.scopedAction=row?editorUpdates[action]:action;
+  editorTargets.set(form,read().clientId);
   if(row){
    for(const name of ['id','revision']){const field=node('input');field.type='hidden';field.name=name;field.value=String(row[name]);form.append(field);}
   }`);
@@ -63,6 +64,7 @@ edit('scoped-coach.html',html=>{
     js=exact(js,"if(kind==='send'&&fields.get('client')!==data.clientId)return;const input=kind==='send'?{text:fields.get('entry')}:Object.fromEntries(fields);",
       "if(kind==='send'&&fields.get('client')!==data.clientId)return;const input=kind==='send'?{text:fields.get('entry')}:Object.fromEntries(fields);if(kind.startsWith('update'))input.revision=Number(input.revision);");
     js=exact(js,'openNativeEditor(t.dataset.r12Editor);','openNativeEditor(t.dataset.r12Editor,editorsByButton.get(t));');
+    js=exact(js,"if(kind==='send'&&fields.get('client')!==data.clientId)return;","if((Object.hasOwn(editorSpec,kind)||Object.values(editorUpdates).includes(kind))&&editorTargets.get(form)!==data.clientId)return;if(kind==='send'&&fields.get('client')!==data.clientId)return;");
     js=exact(js,"if(Object.hasOwn(editorSpec,kind))document.getElementById('detail').close();","if(Object.hasOwn(editorSpec,kind)||Object.values(editorUpdates).includes(kind))document.getElementById('detail').close();");
     return a+JSON.stringify(js).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c;
   });
