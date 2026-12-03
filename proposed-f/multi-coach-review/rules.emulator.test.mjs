@@ -1,6 +1,6 @@
 import {before,after,test} from 'node:test';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,setDoc,updateDoc,serverTimestamp} from 'firebase/firestore';
+import {doc,collection,getDocs,getDoc,setDoc,updateDoc,serverTimestamp} from 'firebase/firestore';
 import {multiCoachRules} from './rules.mjs';
 import {preset} from '../authorization/policy.mjs';
 let env;
@@ -43,4 +43,17 @@ test('roles and tenant memberships cannot be self-assigned; cross-tenant writes 
  await assertFails(setDoc(profile(coach,'tenant-b','client-b1'),{clientId:'client-b1',displayName:'X',program:'X',startDate:'2026-12-01'}));
  await assertFails(setDoc(root(a,'tenant-a','clients','client-a2','sharedNotes','n'),{clientId:'client-a2',createdByUid:'client-a1',authorRole:'client',text:'X',createdAt:serverTimestamp()}));
  await assertSucceeds(setDoc(root(a,'tenant-a','clients','client-a1','sharedNotes','n'),{clientId:'client-a1',createdByUid:'client-a1',authorRole:'client',text:'Synthetic',createdAt:serverTimestamp()}));
+});
+
+test('rosters are scoped; membership revocation denies subsequent access',async()=>{
+ const coach=db('coach-a'),client=db('client-a1');
+ const roster=t=>collection(coach,'icareV4Tenants',t,'accounts');
+ const snap=await assertSucceeds(getDocs(roster('tenant-a')));
+ if(snap.size!==2)throw Error('Unexpected tenant roster size');
+ await assertFails(getDocs(roster('tenant-b')));
+ await assertFails(getDocs(collection(client,'icareV4Tenants','tenant-a','accounts')));
+ await assertFails(getDocs(collection(coach,'icareV4Identities')));
+ await env.withSecurityRulesDisabled(async ctx=>updateDoc(identity(ctx.firestore(),'client-a1'),{status:'suspended'}));
+ try{await assertFails(getDoc(profile(client,'tenant-a','client-a1')));await assertFails(getDoc(root(client,'tenant-a','accounts','client-a1')));}
+ finally{await env.withSecurityRulesDisabled(async ctx=>updateDoc(identity(ctx.firestore(),'client-a1'),{status:'active'}));}
 });

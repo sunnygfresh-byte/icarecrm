@@ -3,6 +3,9 @@ on:
   push:
     branches: [v4-multi-coach-beta-review]
   workflow_dispatch:
+concurrency:
+  group: multi-coach-review-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -33,4 +36,7 @@ jobs:
       - run: npx --no-install firebase emulators:exec --project demo-icare-multicoach --config authorization/firebase.json --only firestore 'node --test multi-coach-review/rules.emulator.test.mjs'
       - run: node ../build-pages.mjs
       - run: node --test multi-coach-review/build.test.mjs
-      - run: npm audit --omit=dev --audit-level=high
+      - name: Verify Admin SDK imports after dependency update
+        run: node --input-type=module -e "await import('firebase-admin/app'); await import('firebase-admin/auth'); await import('firebase-admin/firestore'); await import('firebase-admin/storage');"
+      - name: Production dependency audit (moderate or higher blocks release)
+        run: npm audit --omit=dev --audit-level=moderate
