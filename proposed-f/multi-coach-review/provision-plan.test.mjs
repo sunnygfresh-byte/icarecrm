@@ -1,0 +1,5 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {provisionPlan} from './provision-plan.mjs';import {multiCoachRules} from './rules.mjs';
+const c=(uid,tenantId)=>({uid,tenantId,role:'coach'}),u=(uid,tenantId,clientId)=>({uid,tenantId,clientId,role:'client'});
+test('separate workspaces permit same local client ID without collision',()=>{const p=provisionPlan([c('a','a'),c('b','b'),u('x','a','one'),u('y','b','one')]);assert.equal(new Set(p.map(x=>x.path)).size,p.length);assert.equal(p.length,12);});
+test('reject duplicate identity, missing coach, duplicate mapping and path injection',()=>{for(const x of [[c('a','a'),c('a','b')],[u('x','a','one')],[c('a','a'),u('x','a','one'),u('y','a','one')],[c('a','../a')]])assert.throws(()=>provisionPlan(x));});
+test('generated candidate rules use only new tenant namespace and no placeholders',async()=>{const s=await multiCoachRules();assert.match(s,/icareV4Tenants\/\{tenantId\}/);assert.doesNotMatch(s,/__V4_REVIEWED_COACH_UID__|\/documents\/icareV4\/workspace\//);});
