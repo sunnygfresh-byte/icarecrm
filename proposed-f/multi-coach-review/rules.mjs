@@ -14,6 +14,8 @@ export async function multiCoachRules(){
  // Trusted beta operator provisions memberships and reciprocal account mappings.
  exact("allow create: if coach() && validAccount(request.resource.data,uid) && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time && !exists(indexPath(request.resource.data.clientId)) && getAfter(indexPath(request.resource.data.clientId)).data.uid == uid && getAfter(indexPath(request.resource.data.clientId)).data.clientId == request.resource.data.clientId && permissionShape(getAfter(permissionPath(request.resource.data.clientId)).data);","allow create: if false;");
  exact("allow create: if coach() && validId(cid) && request.resource.data.keys().hasOnly(['uid','clientId']) && request.resource.data.clientId == cid && validId(request.resource.data.uid) && !exists(accountPath(request.resource.data.uid)) && getAfter(accountPath(request.resource.data.uid)).data.clientId == cid && getAfter(accountPath(request.resource.data.uid)).data.uid == request.resource.data.uid;","allow create: if false;");
+ // Remove obsolete review comments before checking for unresolved placeholders.
+ s=s.split('\n').filter(line=>!line.trimStart().startsWith('//')).join('\n');
  if(s.includes('__V4_REVIEWED_COACH_UID__')||s.includes('/documents/icareV4/workspace/'))throw Error('Unconverted single-coach scope');
  return `rules_version = '2';
 service cloud.firestore {
