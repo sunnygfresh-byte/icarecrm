@@ -66,7 +66,7 @@ try{
  const config=join(tmp,'firebase.json');
  writeFileSync(config,JSON.stringify({firestore:{rules:'candidate.rules'},emulators:{firestore:{host:'127.0.0.1',port:18412},ui:{enabled:false},singleProjectMode:true}}));
  const packagePath=resolve(here,'../../package.json'),cli=resolve(here,'../../node_modules/firebase-tools/lib/bin/firebase.js');
- for(const [test,project] of [['test-r12-consent-rules.cjs','demo-icare-r12-media'],['test-r12-record-rules.cjs','demo-icare-r12-records'],['test-r12-contact-rules.cjs','demo-icare-r12-contact'],['test-r12-admin-rules.cjs','demo-icare-r12-admin'],['test-r12-profile-rules.cjs','demo-icare-r12-profile'],['test-r12-media-admin-rules.cjs','demo-icare-r12-media-admin']]){
+ for(const [test,project] of [['test-r12-consent-rules.cjs','demo-icare-r12-media'],['test-r12-record-rules.cjs','demo-icare-r12-records'],['test-r12-contact-rules.cjs','demo-icare-r12-contact'],['test-r12-admin-rules.cjs','demo-icare-r12-admin'],['test-r12-profile-rules.cjs','demo-icare-r12-profile'],['test-r12-media-admin-rules.cjs','demo-icare-r12-media-admin'],['test-r12-permission-matrix.cjs','demo-icare-r12-permission-matrix']]){
   const command=[process.execPath,join(here,test),packagePath,rules].map(s=>"'"+s.replaceAll("'","'\\''")+"'").join(' ');
   node(cli,'emulators:exec','--project',project,'--config',config,'--only','firestore',command);
  }
