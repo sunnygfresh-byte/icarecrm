@@ -20,8 +20,9 @@ with sync_playwright() as p:
   ("client-month",legacy["clientMonthJourney"],"document.addEventListener('click',e=>{if(e.target?.closest?.('[data-private-media]'))return;","document.addEventListener('submit',async e=>{if(e.target?.closest?.('[data-private-media]'))return;")
  ]:
   page=browser.new_page()
-  page.route("**/*",lambda r:r.abort())
-  page.set_content('<main id="main"></main>')
+  page.route("**/*",lambda r:r.fulfill(status=200,content_type="text/html",body='<main id="main"></main>') if r.request.url=="https://offline.example.test/" else r.abort())
+  page.goto("https://offline.example.test/")
+  assert page.evaluate("isSecureContext && !!crypto.subtle")
   page.evaluate("""role=>{document.body.dataset.scopedRoute='clients';document.body.dataset.icareModule='photos';
   const u={getIdToken:async()=>'synthetic'};window.currentUser=()=>u;
   window.session={clientId:'synthetic-browser',permissions:{viewProfile:true,viewResources:true,viewPhotos:true,uploadPhotos:true,uploadDocuments:true}};
@@ -45,11 +46,11 @@ with sync_playwright() as p:
   form=file.locator("xpath=ancestor::form")
   form.get_by_role("button",name="Upload",exact=True).click()
   expect(panel.get_by_role("status")).to_have_text("Upload confirmed.")
-  expect.poll if False else None
   assert page.evaluate("calls.some(x=>x[1]==='POST'&&/\\/[a-f0-9]{64}$/.test(x[0]))")
   if role!="coach":
    box.uncheck()
    expect(box).not_to_be_checked()
+   expect(box).to_be_enabled()
    assert page.evaluate("consent") is False
   page.close()
  browser.close()
