@@ -24,11 +24,20 @@ export default {async fetch(request,env){
   if(!token)return deny(403,'authorization');
   const [,,kind,digest]=match, cid=match[1];
   try{
+    const segments=token.split('.');
+    if(segments.length!==3)return deny(403,'firebase-session');
+    let payload;
+    try{payload=JSON.parse(atob(segments[1].replaceAll('-','+').replaceAll('_','/')));}
+    catch{return deny(403,'firebase-session');}
+    const now=Math.floor(Date.now()/1000);
+    if(payload?.aud!=='icare-beta-v4'||payload.iss!=='https://securetoken.google.com/icare-beta-v4'||
+       !/^[\w-]{1,100}$/.test(payload.sub??'')||!Number.isSafeInteger(payload.exp)||payload.exp<=now||
+       !Number.isSafeInteger(payload.auth_time)||payload.auth_time>now)return deny(403,'firebase-session');
     const account=await json('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=__BETA_FIREBASE_WEB_KEY__',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})});
     const user=account?.users?.[0];
-    if(account?.users?.length!==1 || !user.emailVerified || user.disabled || !/^[\w-]{1,100}$/.test(user.localId))return deny(403,'firebase-session');
-    const payload=JSON.parse(atob(token.split('.')[1].replaceAll('-','+').replaceAll('_','/')));
-    if(payload.sub!==user.localId || payload.aud!=='icare-beta-v4' || payload.iss!=='https://securetoken.google.com/icare-beta-v4' || !Number.isInteger(payload.auth_time) || payload.auth_time<Number(user.validSince||0))return deny(403,'firebase-session');
+    const validSince=Number(user?.validSince??0);
+    if(account?.users?.length!==1 || user.emailVerified!==true || user.disabled===true || user.localId!==payload.sub ||
+       !Number.isSafeInteger(validSince)||validSince<0||payload.auth_time<validSince)return deny(403,'firebase-session');
     const read=path=>json(db+path,{headers:{Authorization:'Bearer '+token}});
     const member=await read('icareV4Identities/'+user.localId);
     const tenant=value(member,'tenantId'), role=value(member,'role');

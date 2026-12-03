@@ -12,7 +12,8 @@ let allowUpload=false, granted=false, active=true, cloud=0;
 const field=stringValue=>({stringValue});
 const permit=booleanValue=>({booleanValue});
 const uid=token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url')).sub;
-const claims=u=>'test.'+Buffer.from(JSON.stringify({sub:u,aud:'icare-beta-v4',iss:'https://securetoken.google.com/icare-beta-v4',auth_time:1234})).toString('base64url')+'.test';
+const now=Math.floor(Date.now()/1000);
+const claims=(u,override={})=>'test.'+Buffer.from(JSON.stringify({sub:u,aud:'icare-beta-v4',iss:'https://securetoken.google.com/icare-beta-v4',auth_time:now-10,exp:now+300,...override})).toString('base64url')+'.test';
 const doc=fields=>Response.json({fields});
 globalThis.fetch=async(url,options)=>{
   if(url.startsWith('https://identitytoolkit.googleapis.com/'))return Response.json({users:[{localId:uid(JSON.parse(options.body).idToken),emailVerified:true,validSince:'10'}]});
@@ -50,6 +51,10 @@ const req=(path,user,type,body)=>worker.fetch(new Request(root+path,{
   body
 }),fixture);
 assert.equal((await req(hash,null)).status,403);
+for (const value of [{exp:now-1},{aud:'other-project'},{auth_time:now+100}]){
+  const rejected=await worker.fetch(new Request(root+hash,{headers:{Authorization:'Bearer '+claims('client',value)}}),fixture);
+  assert.equal(rejected.status,403);
+}
 assert.equal((await req(hash,'foreign')).status,403);
 assert.equal((await req('consent','coach','application/json','true')).status,403);
 assert.equal((await req('consent','client','application/json','true')).status,403);
