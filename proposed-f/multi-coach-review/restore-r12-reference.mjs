@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
-import {inflateSync} from 'node:zlib';
+import {gunzipSync,inflateSync} from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 
 const here=dirname(fileURLToPath(import.meta.url));
@@ -15,7 +15,20 @@ const fixtureDir=join(revision,'fixture-archives');
 const index=JSON.parse(readFileSync(join(fixtureDir,'index.json'),'utf8'));
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const text=file=>readFileSync(file,'utf8').replace(/\r\n/g,'\n');
-const packed=text(resolve(revision,'../../public/index.html'));
+const publicDir=resolve(revision,'../../public');
+const requiredPackedHash='cd9775fbd93d79510d5b2492b51023382299ac378862814f1351a774c740efef';
+let packed=text(join(publicDir,'index.html'));
+if(sha(packed)!==requiredPackedHash){
+  const encoded=[];
+  for(let i=0;i<13;i++){
+    const part=text(join(publicDir,'proposal-f-assets','part-'+String(i).padStart(2,'0')+'.js'));
+    const match=part.match(/^window\.__icareParts\.push\("([A-Za-z0-9+/=]+)"\);\n?$/);
+    assert(match,'Invalid compressed approved preview part '+i);
+    encoded.push(match[1]);
+  }
+  packed=gunzipSync(Buffer.from(encoded.join(''),'base64'),{maxOutputLength:7_000_000}).toString('utf8');
+}
+assert.equal(sha(packed),requiredPackedHash,'Published preview input checksum mismatch');
 const payloads=new Map([...packed.matchAll(/<script id="([^"]+)" type="application\/json">([\s\S]*?)<\/script>/g)].map(([,id,body])=>[id,body]));
 const fixtureValues={};
 for(const [id,expected] of Object.entries(manifest.fixtures)){
@@ -50,4 +63,3 @@ mkdirSync(join(output,'fixtures'));
 for(const [id,body] of Object.entries(fixtureValues))writeFileSync(join(output,'fixtures',id+'.json'),body,{flag:'wx'});
 writeFileSync(join(output,'comparison.html'),html,{flag:'wx'});
 console.log('PASS: six original fixtures and exact assembled Revision 12 reference.');
-
