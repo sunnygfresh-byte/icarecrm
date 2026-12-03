@@ -48,6 +48,7 @@ export function connectReleaseModules(directory){
     };
     replacePage('home','calendar',local('r12-client-home.js'));
     replacePage('photos','nutrition',local('r12-client-media-page.js'));
+    js=exact(js,"if(kind==='submitCheckin')input={...d,energy:Number(d.energy)};","if(kind==='submitCheckin')input={energy:Number(d.energy),reflection:typeof d.reflection==='string'?d.reflection:'',pain:typeof d.pain==='string'?d.pain:''};");
     data[key]=js;
    }
    return a+JSON.stringify(data).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c;

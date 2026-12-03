@@ -30,7 +30,7 @@ cases=[
  ("calendar","requestAppointment",{"preferredDate":"2026-12-16","details":"Synthetic request"},{"preferredDate":"2026-12-16","details":"Synthetic request"}),
  ("training","logTraining",{"workoutId":"synthetic-workout","reps":"8","weightKg":"25","rpe":"7"},{"workoutId":"synthetic-workout","reps":8,"weightKg":25,"rpe":7}),
  ("progress","recordWeight",{"weightKg":"75"},{"weightKg":75}),
- ("forms","submitCheckin",{"energy":"7","reflection":"Synthetic check-in","pain":"None"},{"energy":7,"reflection":"Synthetic check-in","pain":"None"}),
+ ("forms","submitCheckin",{"energy":"7","reflection":"Synthetic check-in","pain":""},{"energy":7,"reflection":"Synthetic check-in","pain":""}),
  ("forms","submitNote",{"text":"Synthetic note"},{"text":"Synthetic note"}),
  ("messages","send",{"text":"Synthetic message"},{"text":"Synthetic message"}),
  ("nutrition","logNutrition",{"meal":"Breakfast","description":"Synthetic breakfast"},{"meal":"Breakfast","description":"Synthetic breakfast"})
@@ -51,11 +51,17 @@ with sync_playwright() as p:
     route(location)
     form=mod.locator('form[data-icare-submit="'+kind+'"]')
     expect(form).to_be_visible()
-    form.evaluate("(f,fields)=>{for(const [key,value] of Object.entries(fields)){if(!f.elements[key])throw Error('Missing '+key);f.elements[key].value=value;}f.requestSubmit()}",fields)
+    form.evaluate("(f,fields)=>{for(const [key,value] of Object.entries(fields)){if(!f.elements[key])throw Error('Missing '+key);const field=f.elements[key];if(field.type==='checkbox'){field.checked=Boolean(value);if(value)field.value=value;}else field.value=value;}f.requestSubmit()}",fields)
     page.wait_for_function("(kind)=>writes.at(-1)?.kind===kind",arg=kind)
     actual=page.evaluate("writes.at(-1).input")
     for key,value in wanted.items():assert actual.get(key)==value,(engine,variant,kind,key,actual)
     expect(form.locator('button').first).to_be_enabled()
+   # The native optional concern control must also preserve a selected value.
+   route("forms")
+   checkin=mod.locator('form[data-icare-submit="submitCheckin"]')
+   checkin.evaluate("(f)=>{f.elements.energy.value='8';f.elements.reflection.value='Synthetic second check-in';const field=f.elements.pain;if(field.type==='checkbox')field.checked=true;field.value='Synthetic concern';f.requestSubmit()}")
+   page.wait_for_function("(n)=>writes.length===n",arg=len(cases)+1)
+   assert page.evaluate("writes.at(-1).input")=={"energy":8,"reflection":"Synthetic second check-in","pain":"Synthetic concern"}
    # Check denied operations aren't rendered once permissions are revoked.
    for location,kind,permission in [("clients","editContact","editContact"),("calendar","requestAppointment","requestAppointment"),("training","logTraining","logTraining"),("progress","recordWeight","recordMeasurements"),("forms","submitCheckin","submitCheckins"),("forms","submitNote","submitNotes"),("nutrition","logNutrition","logNutrition")]:
     page.evaluate("(key)=>{model.permissions[key]=false}",permission)
@@ -64,7 +70,7 @@ with sync_playwright() as p:
    page.evaluate("()=>{model.canSend=false}")
    route("messages")
    expect(mod.locator('form[data-icare-submit=send]')).to_have_count(0)
-   assert page.evaluate("writes.length")==len(cases)
+   assert page.evaluate("writes.length")==len(cases)+1
    print("PASS:",engine,variant,"8 client operations and 8 permission denial surfaces",flush=True)
    page.close()
   browser.close()
