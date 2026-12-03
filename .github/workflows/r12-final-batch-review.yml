@@ -1,0 +1,23 @@
+name: R12 final batch operator fixture validation
+on:
+  push:
+    branches: [v4-r12-combined-engineering-review]
+    paths:
+      - 'proposed-f/multi-coach-review/implementation/r12-live-media-*.mjs'
+      - 'proposed-f/multi-coach-review/implementation/test-r12-live-media-fixtures.mjs'
+      - '.github/workflows/r12-final-batch-review.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check proposed-f/multi-coach-review/implementation/r12-live-media-operator.mjs
+      - run: node --test proposed-f/multi-coach-review/implementation/test-r12-live-media-fixtures.mjs
