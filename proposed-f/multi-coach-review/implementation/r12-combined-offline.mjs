@@ -53,6 +53,7 @@ try{
  run('python3',[join(here,'test-r12-cross-browser-media.py'),candidate]);
  run('python3',[join(here,'test-r12-coach-editor-browser.py'),candidate]);
  run('python3',[join(here,'test-r12-release-modules-browser.py'),candidate]);
+ run('python3',[join(here,'test-r12-connected-shell-matrix.py'),candidate]);
  console.log('PASS: rebuilt staged candidate with synthetic emulator rules, exact design input and native Coach contact binding. Not release-ready.');
  node(join(here,'test-r12-media-access.mjs'),join(candidate,'_worker.js'));
  let pdf=readFileSync(join(here,'test-r12-media-access.mjs'),'utf8').replaceAll('client-photo','client-document').replaceAll('uploadPhotos','uploadDocuments').replaceAll('viewPhotos','viewResources').replaceAll('image/png','application/pdf').replaceAll("resource_type:'image'","resource_type:'raw'");
