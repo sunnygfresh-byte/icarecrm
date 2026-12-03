@@ -47,6 +47,7 @@ function mountNativeMedia(frame, context, currentUser, coach) {
     const list = make("div");
     section.append(make("h4",label),list);
     panel.append(section);
+    let generation=0;
     const display = ids => {
       list.replaceChildren();
       const valid = Array.isArray(ids) ? ids.filter(id=>typeof id==="string"&&/^[a-f0-9]{64}$/.test(id)).slice(0,50) : [];
@@ -57,10 +58,11 @@ function mountNativeMedia(frame, context, currentUser, coach) {
         button.type = "button";
         button.onclick = async () => {
           button.disabled = true;
+          const version=generation;
           try {
             const response = await call(kind,id);
             const blob = await response.blob();
-            if (!active() || blob.type!==mime) throw Error("Unexpected content type");
+            if (!active() || generation!==version || !button.isConnected || blob.type!==mime) throw Error("Unexpected content type");
             const url = frame.URL.createObjectURL(blob);
             const item = make(mime==="image/png"?"img":"a",mime==="image/png"?"":"Download PDF");
             if (mime==="image/png") {
@@ -85,10 +87,11 @@ function mountNativeMedia(frame, context, currentUser, coach) {
     };
     const refresh = async () => {
       if(!canRead)return;
+      const version=++generation;
       try {
         const result = await (await call(kind)).json();
-        if(active()) display(result.items);
-      } catch {if(active())list.replaceChildren(make("p","Files are unavailable."));}
+        if(active()&&version===generation) display(result.items);
+      } catch {if(active()&&version===generation)list.replaceChildren(make("p","Files are unavailable."));}
     };
     if(canUpload||consentControls){
       let granted=coach;
@@ -117,7 +120,7 @@ function mountNativeMedia(frame, context, currentUser, coach) {
           granted=value;
           checkbox.checked=value;
           form.hidden=!value||!canUpload;
-          if(!value)list.replaceChildren();
+          if(!value){generation++;list.replaceChildren();}
         };
         void call(kind,"consent").then(r=>r.json()).then(r=>{
           if(active()){
@@ -131,13 +134,14 @@ function mountNativeMedia(frame, context, currentUser, coach) {
           const next=checkbox.checked;
           checkbox.disabled=true;
           form.hidden=true;
+          generation++;
           list.replaceChildren();
           try{
             await call(kind,"consent",{method:"POST",headers:{"Content-Type":"application/json"},body:String(next)});
             if(active()){showConsent(next);if(next)await refresh();}
           }catch{if(active()){
             showConsent(false);
-            try{const server=await (await call(kind,'consent')).json();if(active())showConsent(server.granted===true);}
+            try{const server=await (await call(kind,'consent')).json();if(active()){showConsent(server.granted===true);if(server.granted===true)await refresh();}}
             catch{if(active()){checkbox.disabled=true;feedback.textContent='Consent status unavailable. Reload before changing it again.';return;}}
             if(active())feedback.textContent='Consent change was not confirmed; server status restored.';
           }}

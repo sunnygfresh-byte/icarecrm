@@ -8,7 +8,7 @@ const root=origin+'/api/media/client-1/client-photo/';
 const fixture={CLOUDINARY_CLOUD_NAME:'synthetic',CLOUDINARY_API_KEY:'123',CLOUDINARY_API_SECRET:'fixture-secret'};
 const image=Uint8Array.from([137,80,78,71,13,10,26,10,1]);
 const hash=createHash('sha256').update(image).digest('hex');
-let allowUpload=false, granted=false, active=true, cloud=0;
+let allowUpload=false, granted=false, active=true, viewProfile=true, mapped=true, cloud=0;
 const field=stringValue=>({stringValue});
 const permit=booleanValue=>({booleanValue});
 const uid=token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url')).sub;
@@ -21,7 +21,7 @@ globalThis.fetch=async(url,options)=>{
     const actor=uid(options.headers.Authorization.slice(7));
     if(url.endsWith('/icareV4Identities/'+actor))return doc({tenantId:field(actor==='foreign'?'other':'tenant-a'),role:field(actor==='client'?'client':'coach'),status:field('active')});
     if(url.includes('/other/')||url.includes('/client-2/'))return new Response(null,{status:403});
-    if(url.endsWith('/profile/current'))return doc({clientId:field('client-1')});
+    if(url.endsWith('/profile/current'))return actor==='client'&&!viewProfile?new Response(null,{status:403}):doc({clientId:field('client-1')});
     if(url.endsWith('/permissions/current'))return doc({uploadPhotos:permit(allowUpload),viewPhotos:permit(true)});
     if(url.endsWith('/privateMediaConsent/client-photo'))return doc({granted:permit(granted),uid:field('client'),clientId:field('client-1')});
     if(url.endsWith('/documents:commit')){
@@ -32,7 +32,7 @@ globalThis.fetch=async(url,options)=>{
       granted=write.update.fields.granted.booleanValue;
       return Response.json({writeResults:[{}]});
     }
-    if(url.endsWith('/clientAccountIndex/client-1'))return doc({uid:field('client'),clientId:field('client-1')});
+    if(url.endsWith('/clientAccountIndex/client-1'))return doc({uid:field(mapped?'client':'reassigned'),clientId:field('client-1')});
     if(url.endsWith('/accounts/client'))return doc({uid:field('client'),clientId:field('client-1'),status:field(active?'active':'suspended')});
   }
   assert(url.startsWith('https://api.cloudinary.com/'));
@@ -68,7 +68,13 @@ assert.equal((await req(hash,'coach')).status,200);
 active=false;
 assert.equal((await req(hash,'coach')).status,403);
 active=true;
+mapped=false;
+assert.equal((await req(hash,'coach')).status,403);
+assert.equal((await req('consent','client','application/json','false')).status,403);
+mapped=true;
 allowUpload=false;
+viewProfile=false;
+assert.deepEqual(await(await req('consent','client')).json(),{granted:true});
 assert.equal((await req(hash,'client','image/png',image)).status,403);
 assert.equal((await req('consent','client','application/json','false')).status,204);
 assert.equal((await req(hash,'coach')).status,403);

@@ -43,8 +43,17 @@ export default {async fetch(request,env){
     const tenant=value(member,'tenantId'), role=value(member,'role');
     if(!/^[\w-]{1,100}$/.test(tenant ?? '') || value(member,'status')!=='active' || !['coach','client'].includes(role))return deny(403,'membership');
     const root='icareV4Tenants/'+tenant+'/clients/'+cid+'/';
-    const profile=await read(root+'profile/current');
-    if(value(profile,'clientId')!==cid)return deny(403,'profile');
+    if(role==='coach'){
+      const profile=await read(root+'profile/current');
+      if(value(profile,'clientId')!==cid)return deny(403,'profile');
+    }else{
+      // Independent of viewProfile: a mapped client must be able to withdraw consent
+      // even when profile viewing or media upload permission has been revoked.
+      const mapping=await read('icareV4Tenants/'+tenant+'/accounts/'+user.localId);
+      const reverse=await read('icareV4Tenants/'+tenant+'/clientAccountIndex/'+cid);
+      if(value(mapping,'uid')!==user.localId||value(mapping,'clientId')!==cid||value(mapping,'status')!=='active'||
+         value(reverse,'uid')!==user.localId||value(reverse,'clientId')!==cid)return deny(403,'association');
+    }
     if(clientOwned(kind)){
       const permissionPath=root+'permissions/current';
       const consentPath=root+'privateMediaConsent/'+kind;
@@ -84,7 +93,7 @@ export default {async fetch(request,env){
       // The current reciprocal account must still own the consent, including for Coach reads.
       const reverse=await read('icareV4Tenants/'+tenant+'/clientAccountIndex/'+cid);
       const consentingUid=value(record,'uid');
-      if(!consentingUid||value(reverse,'uid')!==consentingUid||value(reverse,'clientId')!==cid)return deny(403);
+      if(!/^[\w-]{1,100}$/.test(consentingUid??'')||value(reverse,'uid')!==consentingUid||value(reverse,'clientId')!==cid)return deny(403);
       const account=await read('icareV4Tenants/'+tenant+'/accounts/'+consentingUid);
       if(value(account,'uid')!==consentingUid||value(account,'clientId')!==cid||value(account,'status')!=='active')return deny(403);
       if(role==='client'){
