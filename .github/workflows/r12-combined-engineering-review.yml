@@ -25,6 +25,11 @@ jobs:
         run: |
           python3 -m pip install playwright
           python3 -m playwright install chromium webkit --with-deps
+      - name: Dependency vulnerability inventory (report only; no automatic upgrades)
+        working-directory: proposed-f
+        run: |
+          npm audit --omit=dev --json > ../r12-dependency-audit.json || true
+          node -e 'const r=require("../r12-dependency-audit.json"); if(r.error || !r.metadata) {console.log("Audit unavailable; review required");} else {console.log(JSON.stringify(r.metadata.vulnerabilities));}'
       - name: Validate package integrity and master evidence gates
         run: |
           python3 proposed-f/multi-coach-review/implementation/test-r12-review-package.py
@@ -46,6 +51,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: r12-offline-evidence-${{ github.sha }}
-          path: r12-offline-evidence.json
+          path: |
+            r12-offline-evidence.json
+            r12-dependency-audit.json
           retention-days: 7
           if-no-files-found: error

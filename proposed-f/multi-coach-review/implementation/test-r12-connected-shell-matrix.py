@@ -53,7 +53,18 @@ with sync_playwright() as p:
        main=inner.locator("#main" if role=="coach" else "main")
        expect(main).to_be_visible()
        metrics=body.evaluate("b=>({viewport:b.ownerDocument.defaultView.innerWidth,overflow:b.ownerDocument.documentElement.scrollWidth>b.ownerDocument.defaultView.innerWidth+2})")
-       if metrics["overflow"] or not width-24<=metrics["viewport"]<=width:failures.append((engine,role,width,mode,route,"layout",metrics))
+       outer=frame.locator("body").evaluate("b=>({viewport:b.ownerDocument.defaultView.innerWidth,overflow:b.ownerDocument.documentElement.scrollWidth>b.ownerDocument.defaultView.innerWidth+2})")
+       top_over=page.evaluate("document.documentElement.scrollWidth>innerWidth+2")
+       if role=="client":
+        # Preserve the approved sidebar and gutters. The nested frame occupies
+        # its parent content column, not the entire device screen.
+        slot=frame.locator("#mod").evaluate("""e=>{const r=e.getBoundingClientRect(),p=e.parentElement,c=getComputedStyle(p),v=e.ownerDocument.defaultView.innerWidth;
+         return {width:e.clientWidth,actual:r.width,left:r.left,right:r.right,parentContent:p.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight),viewport:v}}""")
+        slot_ok=abs(metrics["viewport"]-slot["width"])<=2 and abs(slot["actual"]-slot["parentContent"])<=4 and slot["left"]>=-2 and slot["right"]<=slot["viewport"]+2
+        # Guard against accidentally collapsing the whole content area.
+        slot_ok=slot_ok and slot["width"]>=width-(360 if width>=1100 else 72)
+       else:slot_ok=width-24<=metrics["viewport"]<=width
+       if top_over or outer["overflow"] or not width-24<=outer["viewport"]<=width or metrics["overflow"] or not slot_ok:failures.append((engine,role,width,mode,route,"layout",metrics,outer,slot if role=="client" else None))
       except Exception as exc:
        failures.append((engine,role,width,mode,route,type(exc).__name__))
      print("MATRIX",engine,role,width,mode,"checked",len(routes[role]),flush=True)
