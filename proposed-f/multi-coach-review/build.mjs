@@ -14,8 +14,15 @@ import {createApprovedClientDerivative} from '../integration/client-emulator/app
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const read=p=>readFile(join(root,p),'utf8');
 const swap=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Unexpected source: '+a);return s.replace(a,()=>b);};
-export async function buildReview(input,output){
- const c=reviewConfig(input),dest=resolve(output),canonical=join(await realpath(dirname(dest)),basename(dest));
+export function liveSyntheticConfig(c){
+ if(!c||Object.keys(c).sort().join(',')!=='firebase,origin'||c.firebase?.projectId!=='icare-beta-v4'||c.origin!=='https://icare-beta-v4-multi.pages.dev')throw Error('Exact isolated beta target required');
+ const checked=betaConfig({...c,coachUid:'review-coach',clientAUid:'review-client-a',clientBUid:'review-client-b'});
+ return {firebase:checked.firebase,origin:checked.origin};
+}
+export async function buildReview(input,output){return buildScoped(reviewConfig(input),output);}
+export async function buildLiveSynthetic(input,output){return buildScoped(liveSyntheticConfig(input),output);}
+async function buildScoped(c,output){
+ const dest=resolve(output),canonical=join(await realpath(dirname(dest)),basename(dest));
  const rel=relative(await realpath(root),canonical);
  if(!rel||!(rel==='..'||rel.startsWith('../')||rel.startsWith('..\\')||isAbsolute(rel)))throw Error('Use new output directory outside repository');
  const bytes=await readFile(join(root,'public/index.html'));
