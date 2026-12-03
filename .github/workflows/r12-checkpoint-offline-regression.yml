@@ -1,0 +1,23 @@
+name: Revision 12 checkpoint offline regression
+on:
+  push:
+    branches: [v4-r12-isolated-regression-review]
+permissions:
+  contents: read
+jobs:
+  checkpoint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node proposed-f/multi-coach-review/checkpoint-offline-regression.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm install --no-audit --no-fund
+        working-directory: proposed-f
+      - run: node proposed-f/multi-coach-review/checkpoint-offline-regression.mjs --rules
