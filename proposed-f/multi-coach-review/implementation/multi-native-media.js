@@ -34,12 +34,12 @@ function mountNativeMedia(frame, context, currentUser, coach) {
     ["avatar","Profile picture","image/png",2*1024*1024],
     ["attachment","Attachments","application/pdf",5*1024*1024],
     ["client-photo","Progress photos","image/png",4*1024*1024,"uploadPhotos","viewPhotos"],
-    ["client-document","Client documents","application/pdf",5*1024*1024,"uploadDocuments","viewResources"]
+    ["client-document","Client resources and documents","application/pdf",5*1024*1024,"uploadDocuments","viewResources"]
   ]) {
     if (!coach && kind==="attachment" && session.permissions.viewResources!==true) continue;
     const clientFile=Boolean(uploadPermission);
-    if(clientFile&&!coach&&page!=="photos")continue;
-    const canUpload=coach?!clientFile:clientFile&&session.permissions[uploadPermission]===true;
+    if(clientFile&&!coach&&page!=="photos"&&!(kind==="client-document"&&page==="profile"&&session.permissions.viewResources===true))continue;
+    const canUpload=coach?!clientFile:clientFile&&page==="photos"&&session.permissions[uploadPermission]===true;
     const canRead=coach||!clientFile||session.permissions[readPermission]===true;
     const consentControls=clientFile&&!coach&&page==="photos";
     if(!canRead&&!canUpload&&!consentControls)continue;
