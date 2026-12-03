@@ -1,0 +1,166 @@
+function mountNativeMedia(frame, context, currentUser, coach) {
+  const doc = frame.document;
+  const root = doc.querySelector(coach ? "#main" : "main");
+  const page = coach ? doc.body.dataset.scopedRoute : doc.body.dataset.icareModule;
+  if (!root || (coach ? !["clients","notes"].includes(page) : !["profile","photos"].includes(page))) return;
+  if (root.querySelector("[data-private-media]")) return;
+  const session = context();
+  const user = currentUser();
+  if (!session || !user) return;
+  const active = () => context()?.clientId === session.clientId && currentUser() === user && root.contains(panel);
+  const make = (tag, text) => {
+    const node = doc.createElement(tag);
+    if (text) node.textContent = text;
+    return node;
+  };
+  const panel = make("section");
+  panel.className = "card";
+  panel.dataset.privateMedia = "";
+  panel.append(make("h3","Private media"));
+  const feedback = make("p");
+  feedback.setAttribute("role","status");
+  panel.append(feedback);
+  root.append(panel);
+  async function call(kind, digest, init={}) {
+    if (!active()) throw Error("Session changed");
+    const token = await user.getIdToken();
+    if (!active()) throw Error("Session changed");
+    const path = "/api/media/"+encodeURIComponent(session.clientId)+"/"+kind+(digest?"/"+digest:"");
+    const response = await fetch(path,{...init,headers:{...init.headers,Authorization:"Bearer "+token}});
+    if (!active() || !response.ok) throw Error("Media request failed");
+    return response;
+  }
+  for (const [kind,label,mime,max,uploadPermission,readPermission] of [
+    ["avatar","Profile picture","image/png",2*1024*1024],
+    ["attachment","Attachments","application/pdf",5*1024*1024],
+    ["client-photo","Progress photos","image/png",4*1024*1024,"uploadPhotos","viewPhotos"],
+    ["client-document","Client documents","application/pdf",5*1024*1024,"uploadDocuments","viewResources"]
+  ]) {
+    if (!coach && kind==="attachment" && session.permissions.viewResources!==true) continue;
+    const clientFile=Boolean(uploadPermission);
+    if(clientFile&&!coach&&page!=="photos")continue;
+    const canUpload=coach?!clientFile:clientFile&&session.permissions[uploadPermission]===true;
+    const canRead=coach||!clientFile||session.permissions[readPermission]===true;
+    const consentControls=clientFile&&!coach&&page==="photos";
+    if(!canRead&&!canUpload&&!consentControls)continue;
+    const section = make("div");
+    const list = make("div");
+    section.append(make("h4",label),list);
+    panel.append(section);
+    const display = ids => {
+      list.replaceChildren();
+      const valid = Array.isArray(ids) ? ids.filter(id=>typeof id==="string"&&/^[a-f0-9]{64}$/.test(id)).slice(0,50) : [];
+      if (!valid.length) list.append(make("p","No files available."));
+      for (const [index,id] of valid.entries()) {
+        const button = make("button",mime==="image/png" ? "View picture "+(index+1) : "Download attachment "+(index+1));
+        button.className = coach ? "pill" : "btn";
+        button.type = "button";
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            const response = await call(kind,id);
+            const blob = await response.blob();
+            if (!active() || blob.type!==mime) throw Error("Unexpected content type");
+            const url = frame.URL.createObjectURL(blob);
+            const item = make(mime==="image/png"?"img":"a",mime==="image/png"?"":"Download PDF");
+            if (mime==="image/png") {
+              item.alt = "Client profile picture";
+              item.addEventListener("load",()=>frame.URL.revokeObjectURL(url),{once:true});
+              item.addEventListener("error",()=>frame.URL.revokeObjectURL(url),{once:true});
+              item.src=url;
+              button.replaceWith(item);
+            } else {
+              item.href=url;
+              item.download="attachment.pdf";
+              item.addEventListener("click",()=>setTimeout(()=>frame.URL.revokeObjectURL(url),30000),{once:true});
+              frame.addEventListener("pagehide",()=>frame.URL.revokeObjectURL(url),{once:true});
+              button.replaceWith(item);
+            }
+          } catch {
+            if(active()) feedback.textContent="Could not open this file.";
+          } finally {button.disabled=false;}
+        };
+        list.append(button);
+      }
+    };
+    const refresh = async () => {
+      if(!canRead)return;
+      try {
+        const result = await (await call(kind)).json();
+        if(active()) display(result.items);
+      } catch {if(active())list.replaceChildren(make("p","Files are unavailable."));}
+    };
+    if(canUpload||consentControls){
+      let granted=coach;
+      const form=make("form");
+      const field=make("label",mime==="image/png"?(kind==="avatar"?"Upload a PNG profile picture":"Upload a PNG progress photo"):"Upload a PDF attachment");
+      const input=make("input");
+      input.type="file";input.accept=mime;input.required=true;
+      if(coach){input.id=kind==="avatar"?"profilePhotoFile":"wsFiles";field.htmlFor=input.id;}
+      const submit=make("button","Upload");
+      submit.type="submit";submit.className="pill";
+      field.append(input);
+      form.append(field,submit);
+      form.hidden=!granted||!canUpload;
+      if(consentControls){
+        const consent=make("label","Allow this portal and my coach to access these files through private Cloudinary storage.");
+        consent.className="check";
+        const checkbox=make("input");
+        checkbox.type="checkbox";
+        checkbox.disabled=true;
+        consent.prepend(checkbox);
+        section.append(consent);
+        const revoke=make("p","Clearing this checkbox revokes access and stops future uploads. Stored copies are retained.");
+        revoke.className="small muted";
+        section.append(revoke);
+        const showConsent=value=>{
+          granted=value;
+          checkbox.checked=value;
+          form.hidden=!value||!canUpload;
+          if(!value)list.replaceChildren();
+        };
+        void call(kind,"consent").then(r=>r.json()).then(r=>{
+          if(active()){
+            showConsent(r.granted===true);
+            checkbox.disabled=!canUpload&&!granted;
+            if(!canRead&&!canUpload&&!granted)section.hidden=true;
+            if(granted)void refresh();
+          }
+        }).catch(()=>{if(active())feedback.textContent="Consent is unavailable.";});
+        checkbox.onchange=async()=>{
+          const next=checkbox.checked;
+          checkbox.disabled=true;
+          form.hidden=true;
+          list.replaceChildren();
+          try{
+            await call(kind,"consent",{method:"POST",headers:{"Content-Type":"application/json"},body:String(next)});
+            if(active()){showConsent(next);if(next)await refresh();}
+          }catch{if(active()){showConsent(false);feedback.textContent="Consent change was not confirmed.";}}
+          finally{if(active())checkbox.disabled=!canUpload&&!granted;}
+        };
+      }
+      section.append(form);
+      form.addEventListener("submit",async event=>{
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if(submit.disabled||!canUpload||!granted)return;
+        submit.disabled=true;
+        try{
+          const file=input.files?.[0];
+          if(!file||file.type!==mime||file.size>max||file.size===0)throw Error("Invalid file");
+          const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+          const id=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
+          await call(kind,id,{method:"POST",headers:{"Content-Type":mime},body:file});
+          if(active()){
+            feedback.textContent="Upload confirmed.";
+            form.reset();
+            await refresh();
+          }
+        }catch{if(active())feedback.textContent="Upload not confirmed. Check the file and retry.";}
+        finally{submit.disabled=false;}
+      });
+    }
+    if(!consentControls)void refresh();
+  }
+}
+

@@ -1,0 +1,27 @@
+name: Revision 12 source and design integrity
+on:
+  push:
+    branches: [v4-multi-coach-beta-review]
+    paths:
+      - 'proposed-f/revision12/**'
+      - 'proposed-f/multi-coach-review/restore-r12-reference.mjs'
+      - 'proposed-f/multi-coach-review/implementation/**'
+      - '.github/workflows/r12-source-check.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node proposed-f/multi-coach-review/restore-r12-reference.mjs "$RUNNER_TEMP/icare-r12-approved"
+      - run: node --test proposed-f/multi-coach-review/implementation/test-r12-record-domain.mjs
+      - run: |
+          for file in proposed-f/multi-coach-review/implementation/*.mjs; do node --check "$file"; done
+
