@@ -47,9 +47,15 @@ function mountNativeMedia(frame, context, currentUser, coach) {
     const list = make("div");
     section.append(make("h4",label),list);
     panel.append(section);
-    let generation=0;
+    let generation=0,consentRevision=0;
+    const objectUrls=new Set();
+    const revokeUrl=url=>{if(objectUrls.delete(url))frame.URL.revokeObjectURL(url);};
+    const clearList=()=>{for(const url of objectUrls)revokeUrl(url);list.replaceChildren();};
+    const observer=new frame.MutationObserver(()=>{if(!panel.isConnected||!active()){for(const url of objectUrls)revokeUrl(url);observer.disconnect();}});
+    observer.observe(doc.documentElement,{childList:true,subtree:true});
+    frame.addEventListener("pagehide",()=>{for(const url of objectUrls)revokeUrl(url);observer.disconnect();},{once:true});
     const display = ids => {
-      list.replaceChildren();
+      clearList();
       const valid = Array.isArray(ids) ? ids.filter(id=>typeof id==="string"&&/^[a-f0-9]{64}$/.test(id)).slice(0,50) : [];
       if (!valid.length) list.append(make("p","No files available."));
       for (const [index,id] of valid.entries()) {
@@ -64,18 +70,19 @@ function mountNativeMedia(frame, context, currentUser, coach) {
             const blob = await response.blob();
             if (!active() || generation!==version || !button.isConnected || blob.type!==mime) throw Error("Unexpected content type");
             const url = frame.URL.createObjectURL(blob);
+            objectUrls.add(url);
             const item = make(mime==="image/png"?"img":"a",mime==="image/png"?"":"Download PDF");
             if (mime==="image/png") {
               item.alt = "Client profile picture";
-              item.addEventListener("load",()=>frame.URL.revokeObjectURL(url),{once:true});
-              item.addEventListener("error",()=>frame.URL.revokeObjectURL(url),{once:true});
+              item.addEventListener("load",()=>revokeUrl(url),{once:true});
+              item.addEventListener("error",()=>revokeUrl(url),{once:true});
               item.src=url;
               button.replaceWith(item);
             } else {
               item.href=url;
               item.download="attachment.pdf";
-              item.addEventListener("click",()=>setTimeout(()=>frame.URL.revokeObjectURL(url),30000),{once:true});
-              frame.addEventListener("pagehide",()=>frame.URL.revokeObjectURL(url),{once:true});
+              item.addEventListener("click",()=>setTimeout(()=>revokeUrl(url),30000),{once:true});
+              frame.addEventListener("pagehide",()=>revokeUrl(url),{once:true});
               button.replaceWith(item);
             }
           } catch {
@@ -91,7 +98,7 @@ function mountNativeMedia(frame, context, currentUser, coach) {
       try {
         const result = await (await call(kind)).json();
         if(active()&&version===generation) display(result.items);
-      } catch {if(active()&&version===generation)list.replaceChildren(make("p","Files are unavailable."));}
+      } catch {if(active()&&version===generation){clearList();list.append(make("p","Files are unavailable."));}}
     };
     if(canUpload||consentControls){
       let granted=coach;
@@ -120,7 +127,7 @@ function mountNativeMedia(frame, context, currentUser, coach) {
           granted=value;
           checkbox.checked=value;
           form.hidden=!value||!canUpload;
-          if(!value){generation++;list.replaceChildren();}
+          if(!value){generation++;clearList();}
         };
         void call(kind,"consent").then(r=>r.json()).then(r=>{
           if(active()){
@@ -134,8 +141,10 @@ function mountNativeMedia(frame, context, currentUser, coach) {
           const next=checkbox.checked;
           checkbox.disabled=true;
           form.hidden=true;
+          granted=false;
+          consentRevision++;
           generation++;
-          list.replaceChildren();
+          clearList();
           try{
             await call(kind,"consent",{method:"POST",headers:{"Content-Type":"application/json"},body:String(next)});
             if(active()){showConsent(next);if(next)await refresh();}
@@ -154,13 +163,15 @@ function mountNativeMedia(frame, context, currentUser, coach) {
         event.stopImmediatePropagation();
         if(submit.disabled||!canUpload||!granted)return;
         submit.disabled=true;
+        const revision=consentRevision;
         try{
           const file=input.files?.[0];
           if(!file||file.type!==mime||file.size>max||file.size===0)throw Error("Invalid file");
           const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
           const id=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
+          if(!active()||!granted||revision!==consentRevision)throw Error('Consent or session changed');
           await call(kind,id,{method:"POST",headers:{"Content-Type":mime},body:file});
-          if(active()){
+          if(active()&&granted&&revision===consentRevision){
             feedback.textContent="Upload confirmed.";
             form.reset();
             await refresh();

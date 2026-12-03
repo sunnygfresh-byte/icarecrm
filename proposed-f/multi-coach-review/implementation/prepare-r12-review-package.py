@@ -37,6 +37,19 @@ def archive_pages(pages,output):
         if sorted(z.namelist())!=NAMES or z.testzip() is not None:raise ValueError("Archive integrity failure")
         if {n:sha(z.read(n)) for n in NAMES}!=expected:raise ValueError("Archive content mismatch")
     return expected
+def verify_review(out):
+    manifest=json.loads((out/"release-review-manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("status")!="HOLD" or manifest.get("releaseEligible") is not False:raise ValueError("Review manifest must remain HOLD")
+    if manifest.get("targetProject")!="icare-beta-v4" or manifest.get("targetPages")!="icare-beta-v4-multi":raise ValueError("Unexpected target")
+    if manifest.get("designSHA256")!=DESIGN or manifest.get("previousArchiveSHA256")!=PRIOR or manifest.get("previousRulesSHA256")!=ACTIVE:raise ValueError("Baseline mismatch")
+    if not re.fullmatch("[a-f0-9]{40}",manifest.get("sourceCommit","")):raise ValueError("Missing source commit")
+    archive=out/"multi-coach-pages.REVIEW-ONLY.zip"
+    if digest(archive)!=manifest.get("archiveSHA256"):raise ValueError("Archive hash mismatch")
+    if digest(out/"candidate.rules")!=manifest.get("candidateRulesSHA256") or digest(out/"previous.rules")!=ACTIVE:raise ValueError("Rules hash mismatch")
+    with ZipFile(archive) as z:
+        if sorted(z.namelist())!=NAMES or z.testzip() is not None:raise ValueError("Archive inventory mismatch")
+        if {n:sha(z.read(n)) for n in NAMES}!=manifest.get("pages"):raise ValueError("Page hash mismatch")
+    return manifest
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--prior-zip",type=Path,required=True)
@@ -63,5 +76,6 @@ def main():
             with os.fdopen(fd,"wb") as f:f.write(data)
         manifest={"format":1,"status":"HOLD","releaseEligible":False,"sourceCommit":source,"targetProject":"icare-beta-v4","targetPages":"icare-beta-v4-multi","designSHA256":DESIGN,"previousArchiveSHA256":PRIOR,"previousRulesSHA256":ACTIVE,"candidateRulesSHA256":sha(rules),"archiveSHA256":digest(archive),"pages":files,"pending":["complete native dashboard, profile, resources and administration integration and browser verification","authenticated client PNG/PDF upload and retrieval and consent withdrawal on actual provider","connected design parity and final regression on the exact candidate","reviewed rules diff and rollback plan","owner approval of exact candidate"]}
         (out/"release-review-manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
+    verify_review(out)
     print("Prepared integrity-checked REVIEW ONLY package. HOLD. No provider changes, publication or approval.")
 if __name__=="__main__":main()

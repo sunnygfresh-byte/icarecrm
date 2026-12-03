@@ -53,7 +53,7 @@ try{
  let pdf=readFileSync(join(here,'test-r12-media-access.mjs'),'utf8').replaceAll('client-photo','client-document').replaceAll('uploadPhotos','uploadDocuments').replaceAll('viewPhotos','viewResources').replaceAll('image/png','application/pdf').replaceAll("resource_type:'image'","resource_type:'raw'");
  pdf=pdf.replace('Uint8Array.from([137,80,78,71,13,10,26,10,1])','new TextEncoder().encode("%PDF-1.4\\nsynthetic")').replace("'icare-beta-v4-multi/tenant-a/client-1/client-document/'+hash","'icare-beta-v4-multi/tenant-a/client-1/client-document/'+hash+'.pdf'");
  const pdfTest=join(tmp,'pdf.mjs');writeFileSync(pdfTest,pdf);node(pdfTest,join(candidate,'_worker.js'));
- node('--test',join(here,'test-r12-record-domain.mjs'),join(here,'test-r12-provider-guard.mjs'),join(here,'test-r12-profile-domain.mjs'),join(here,'test-r12-dashboard-admin-domain.mjs'));
+ node('--test',join(here,'test-r12-record-domain.mjs'),join(here,'test-r12-provider-guard.mjs'),join(here,'test-r12-profile-domain.mjs'),join(here,'test-r12-dashboard-admin-domain.mjs'),join(here,'test-r12-provider-failures.mjs'));
  const config=join(tmp,'firebase.json');
  writeFileSync(config,JSON.stringify({firestore:{rules:'candidate.rules'},emulators:{firestore:{host:'127.0.0.1',port:18412},ui:{enabled:false},singleProjectMode:true}}));
  const packagePath=resolve(here,'../../package.json'),cli=resolve(here,'../../node_modules/firebase-tools/lib/bin/firebase.js');
