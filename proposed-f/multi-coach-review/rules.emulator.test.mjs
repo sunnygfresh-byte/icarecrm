@@ -12,7 +12,7 @@ const profile=(d,t,c)=>root(d,t,'clients',c,'profile','current');
 const identity=(d,u)=>doc(d,'icareV4Identities',u);
 before(async()=>{
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Loopback emulator required');
- env=await initializeTestEnvironment({projectId:'demo-icare-multicoach',firestore:{rules:await combinedRules(oldConfig,await betaRules(oldConfig))}});
+ env=await initializeTestEnvironment({projectId:'demo-icare-multicoach',firestore:{rules:await combinedRules(oldConfig,(await betaRules(oldConfig)).replace("request.auth.uid == 'old-coach' && request.auth.token.email_verified == true","request.auth.uid in ['old-coach','old-second'] && request.auth.token.email_verified == true").replace("uid != 'old-coach'","!(uid in ['old-coach','old-second'])"))}});
  await env.clearFirestore();
  await env.withSecurityRulesDisabled(async ctx=>{
   const d=ctx.firestore();
@@ -71,6 +71,8 @@ test('combined rules preserve the original beta and deny access between old and 
   await setDoc(old(d,...path),{clientId:'demo-a',displayName:'Old synthetic',program:'Demo',startDate:'2026-12-01'});
  });
  await assertSucceeds(getDoc(old(db('old-coach'),...path)));
+ await assertSucceeds(getDoc(old(db('old-second'),...path)));
+ await assertFails(getDoc(profile(db('old-second'),'tenant-a','client-a1')));
  await assertSucceeds(getDoc(old(db('old-a'),...path)));
  await assertFails(getDoc(old(db('old-b'),...path)));
  await assertFails(getDoc(old(db('coach-a'),...path)));

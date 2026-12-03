@@ -5,6 +5,7 @@ import {getAuth} from 'firebase-admin/auth';
 import {getFirestore,FieldValue} from 'firebase-admin/firestore';
 import {betaConfig} from '../private-beta/config.mjs';
 import {provisionPlan} from './provision-plan.mjs';
+import {reviewedOldRules} from './release-package.mjs';
 const [op,configPath,membershipPath]=process.argv.slice(2);
 if(op!=='CREATE-SYNTHETIC-MEMBERSHIPS'||!configPath||!membershipPath||process.argv.length!==5||process.env.FIRESTORE_EMULATOR_HOST||process.env.FIREBASE_AUTH_EMULATOR_HOST)throw Error('Explicit isolated beta operator invocation required');
 const c=betaConfig(JSON.parse(await readFile(configPath,'utf8')));
@@ -23,6 +24,11 @@ try{
  const access=await credential.getAccessToken();
  const res=await fetch('https://cloudbilling.googleapis.com/v1/projects/'+c.firebase.projectId+'/billingInfo',{headers:{Authorization:'Bearer '+access.access_token},redirect:'error',signal:AbortSignal.timeout(15000)});
  if(!res.ok||(await res.json()).billingEnabled!==false)throw Error('Free-only billing not confirmed');
+ // The prepared rollback copy is required to exclude all previous coach UIDs.
+ const rollback=process.env.ICARE_PREVIOUS_RULES_FILE;
+ if(!rollback)throw Error('Set ICARE_PREVIOUS_RULES_FILE to the locally prepared previous.rules path');
+ const {coachUids}=await reviewedOldRules(c,await readFile(rollback,'utf8'));
+ if(memberships.some(m=>coachUids.includes(m.uid)))throw Error('Existing coach UID cannot be used for synthetic tests');
  const auth=getAuth(app),db=getFirestore(app);
  for(const m of memberships){const u=await auth.getUser(m.uid);if(!u.emailVerified||u.disabled)throw Error('Every synthetic account must be enabled and verified');}
  await db.runTransaction(async tx=>{

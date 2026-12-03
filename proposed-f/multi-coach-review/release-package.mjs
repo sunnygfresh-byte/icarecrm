@@ -12,11 +12,26 @@ const hash=b=>createHash('sha256').update(b).digest('hex');
 const normalize=s=>s.replace(/\r\n/g,'\n').trim();
 const header="rules_version = '2';\nservice cloud.firestore {\n match /databases/{database}/documents {\n";
 function body(s){const n=normalize(s);if(!n.startsWith(header)||!n.endsWith('\n }\n}'))throw Error('Unexpected rules wrapper');return n.slice(header.length,-5);}
-export async function combinedRules(oldConfig,deployed){
+// Accept only the original generated rule set or the exact two-coach variant.
+export async function reviewedOldRules(oldConfig,deployed){
  const c=betaConfig(oldConfig);
  if(c.firebase.projectId!=='icare-beta-v4'||c.origin==='https://icare-beta-v4-multi.pages.dev')throw Error('Existing separate beta config required');
- const expected=await betaRules(c);
- if(normalize(deployed)!==normalize(expected))throw Error('Live rules differ from reviewed old beta; manual reconciliation required. No replacement.');
+ const original=await betaRules(c);
+ if(normalize(deployed)===normalize(original))return {rules:deployed,coachUids:[c.coachUid]};
+ const coachLine=/function coach\(\) \{ return request\.auth != null && request\.auth\.uid in \['([A-Za-z0-9_-]{1,100})','([A-Za-z0-9_-]{1,100})'\] && request\.auth\.token\.email_verified == true; \}/.exec(deployed);
+ if(!coachLine)throw Error('Unrecognized existing beta rules');
+ const [,primary,secondary]=coachLine;
+ if(primary===secondary||![primary,secondary].includes(c.coachUid)||[c.clientAUid,c.clientBUid].some(uid=>uid===primary||uid===secondary))throw Error('Existing coach identities do not match approved beta configuration');
+ let expected=await betaRules({...c,coachUid:primary});
+ const replace=(a,b)=>{if(expected.split(a).length!==2)throw Error('Legacy rule anchor mismatch');expected=expected.replace(a,()=>b);};
+ const pair="['"+primary+"','"+secondary+"']";
+ replace("request.auth.uid == '"+primary+"' && request.auth.token.email_verified == true","request.auth.uid in "+pair+" && request.auth.token.email_verified == true");
+ replace("uid != '"+primary+"'","!(uid in "+pair+")");
+ if(normalize(expected)!==normalize(deployed))throw Error('Live rules differ from reviewed two-coach variant; manual reconciliation required');
+ return {rules:deployed,coachUids:[primary,secondary]};
+}
+export async function combinedRules(oldConfig,deployed){
+ const {rules:expected}=await reviewedOldRules(oldConfig,deployed);
  const addition=body(await multiCoachRules());
  if(/icareV4Tenants|icareV4Identities/.test(deployed))throw Error('Already contains multi-coach namespaces');
  return header+body(expected)+'\n'+addition+'\n }\n}\n';
