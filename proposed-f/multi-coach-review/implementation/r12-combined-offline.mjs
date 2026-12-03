@@ -10,6 +10,7 @@ import {multiCoachRules} from '../rules.mjs';
 import {connectCoachContact} from './r12-coach-contact.mjs';
 import {connectCoachProfile} from './r12-coach-profile.mjs';
 import {connectDashboardAdmin} from './r12-dashboard-admin.mjs';
+import {connectMediaEvents} from './r12-media-events.mjs';
 import {connectViewport} from './r12-connected-viewport.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 const archive=resolve(process.argv[2]);
@@ -33,6 +34,7 @@ try{
  connectCoachContact(candidate,locked);
  connectCoachProfile(candidate,locked);
  connectDashboardAdmin(candidate);
+ connectMediaEvents(candidate);
  connectViewport(candidate);
  const worker=readFileSync(join(here,'multi-media-worker.mjs'),'utf8').replace('__BETA_FIREBASE_WEB_KEY__','synthetic-offline-only');
  await build({stdin:{contents:worker,resolveDir:here,sourcefile:'multi-media-worker.mjs'},bundle:true,platform:'browser',format:'esm',outfile:join(candidate,'_worker.js')});
@@ -43,6 +45,8 @@ try{
  assert(coach.includes('dashboardSummary(data,root)')&&coach.includes('adminTargets.get(form)!==data.clientId'));
  assert(readFileSync(join(candidate,'coach.js'),'utf8').includes('__icareScopedCoachCommunication'));
  assert.deepEqual(readdirSync(candidate).sort(),expected);
+ // Run the actual connected capture handlers and media module with a fake browser host.
+ run('python3',[join(here,'test-r12-media-browser.py'),candidate]);
  console.log('PASS: rebuilt staged candidate with synthetic emulator rules, exact design input and native Coach contact binding. Not release-ready.');
  node(join(here,'test-r12-media-access.mjs'),join(candidate,'_worker.js'));
  let pdf=readFileSync(join(here,'test-r12-media-access.mjs'),'utf8').replaceAll('client-photo','client-document').replaceAll('uploadPhotos','uploadDocuments').replaceAll('viewPhotos','viewResources').replaceAll('image/png','application/pdf').replaceAll("resource_type:'image'","resource_type:'raw'");
