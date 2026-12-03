@@ -31,4 +31,6 @@ jobs:
       - run: node --test multi-coach-review/provision-plan.test.mjs
       - run: npx --no-install esbuild multi-coach-review/adapter.mjs multi-coach-review/controller.mjs --bundle --platform=browser --format=esm --outdir=/tmp/icare-review
       - run: npx --no-install firebase emulators:exec --project demo-icare-multicoach --config authorization/firebase.json --only firestore 'node --test multi-coach-review/rules.emulator.test.mjs'
+      - run: node ../build-pages.mjs
+      - run: node --test multi-coach-review/build.test.mjs
       - run: npm audit --omit=dev --audit-level=high

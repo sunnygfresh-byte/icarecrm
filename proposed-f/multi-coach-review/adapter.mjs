@@ -3,7 +3,7 @@ import {initializeApp} from 'firebase/app';
 import {initializeAuth,inMemoryPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged,reload,getIdTokenResult} from 'firebase/auth';
 import {initializeFirestore,memoryLocalCache} from 'firebase/firestore';
 import {idValid} from '../authorization/policy.mjs';
-import {collection,doc,query,orderBy,limit,onSnapshot,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
+import {collection,doc,query,orderBy,documentId,startAfter,limit,onSnapshot,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {scope,message,checkin,measurement,review,communications} from '../authorization/workflow-model.mjs';
 import {contactInput,trainingLogInput,nutritionInput,appointmentInput,sharedNoteInput} from '../sync/module-input.mjs';
 export function createMultiCoachReviewAdapter({firebase,origin}){
@@ -27,8 +27,9 @@ export function createMultiCoachReviewAdapter({firebase,origin}){
  const singletons=new Set(['profile','contact']);
  const lists=new Set(['programs','workouts','calendar']);
  return {...a,get coachUid(){return coachUid;},
+  invalidate:reset,
   watchMembership:(uid,ok,err)=>watchDoc(identityRef(uid),ok,err),
-  async roster(){if(membership?.role!=='coach')throw Error('Coach required');const g=generation;const snap=await getDocsFromServer(query(collection(db,...prefix(),'accounts'),limit(100)));if(g!==generation)throw Error('Session changed');return snap.docs.map(d=>d.data()).filter(x=>x.status==='active'&&idValid(x.clientId)).map(x=>x.clientId);},
+  async roster(){if(membership?.role!=='coach')throw Error('Coach required');const g=generation,base=collection(db,...prefix(),'accounts'),out=[];let cursor=null;do{const snap=await getDocsFromServer(query(base,orderBy(documentId()),...(cursor?[startAfter(cursor)]:[]),limit(100)));if(g!==generation||membership?.role!=='coach')throw Error('Session changed');for(const d of snap.docs){const x=d.data();if(x.status==='active'&&idValid(x.clientId))out.push(x.clientId);}cursor=snap.docs.length===100?snap.docs.at(-1):null;}while(cursor);return [...new Set(out)];},
   communicationFromServer:async cid=>{const s=await getDocFromServer(comm(cid));return s.exists()?s.data():null;},
   watchAccount:(uid,ok,err)=>watchDoc(ref('accounts',uid),ok,err),
   watchReverse:(cid,ok,err)=>watchDoc(ref('clientAccountIndex',cid),ok,err),

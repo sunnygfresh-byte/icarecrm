@@ -8,7 +8,7 @@ export function createMultiCoachReviewController({adapter,render,status=()=>{}})
  let epoch=0,session=null,target=null,rows={},stops=[],authStop=()=>{},closed=false,comm=null,streamStops=[],streamEpoch=0;
  const safeStop=f=>{try{f()}catch{}};
  function stopStreams(){streamEpoch++;streamStops.splice(0).forEach(safeStop);rows={};}
- function clear(){epoch++;stopStreams();stops.splice(0).forEach(safeStop);session=null;target=null;comm=null;render(null,{},null);}
+ function clear(){epoch++;stopStreams();stops.splice(0).forEach(safeStop);session=null;target=null;comm=null;adapter.invalidate?.();render(null,{},null);}
  const current=(e,uid)=>!closed&&e===epoch&&adapter.currentUser()?.uid===uid;
  const fail=(e,uid)=>{if(current(e,uid)){clear();status('Access or connection unavailable. Sign in again.');}};
  function publish(){if(session)render(session,{...rows},target,{canSend:session.role==='coach'||(comm?.read===true&&comm?.send===true)});}
