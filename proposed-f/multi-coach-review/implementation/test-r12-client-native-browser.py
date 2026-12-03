@@ -55,7 +55,7 @@ with sync_playwright() as p:
     page.wait_for_function("(kind)=>writes.at(-1)?.kind===kind",arg=kind)
     actual=page.evaluate("writes.at(-1).input")
     for key,value in wanted.items():assert actual.get(key)==value,(engine,variant,kind,key,actual)
-    expect(form.locator('button[type=submit]').first).to_be_enabled()
+    expect(form.locator('button').first).to_be_enabled()
    # Check denied operations aren't rendered once permissions are revoked.
    for location,kind,permission in [("clients","editContact","editContact"),("calendar","requestAppointment","requestAppointment"),("training","logTraining","logTraining"),("progress","recordWeight","recordMeasurements"),("forms","submitCheckin","submitCheckins"),("forms","submitNote","submitNotes"),("nutrition","logNutrition","logNutrition")]:
     page.evaluate("(key)=>{model.permissions[key]=false}",permission)

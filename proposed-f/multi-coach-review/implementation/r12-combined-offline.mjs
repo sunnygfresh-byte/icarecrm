@@ -13,6 +13,7 @@ import {connectDashboardAdmin} from './r12-dashboard-admin.mjs';
 import {connectMediaEvents} from './r12-media-events.mjs';
 import {connectViewport} from './r12-connected-viewport.mjs';
 import {connectReleaseModules} from './r12-release-modules.mjs';
+import {connectSessionGuards} from './r12-session-guards.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 const archive=resolve(process.argv[2]);
 const digest=b=>createHash('sha256').update(b).digest('hex');
@@ -37,6 +38,7 @@ try{
  connectDashboardAdmin(candidate);
  connectMediaEvents(candidate);
  connectReleaseModules(candidate);
+ connectSessionGuards(candidate);
  connectViewport(candidate);
  const worker=readFileSync(join(here,'multi-media-worker.mjs'),'utf8').replace('__BETA_FIREBASE_WEB_KEY__','synthetic-offline-only');
  await build({stdin:{contents:worker,resolveDir:here,sourcefile:'multi-media-worker.mjs'},bundle:true,platform:'browser',format:'esm',outfile:join(candidate,'_worker.js')});

@@ -12,6 +12,7 @@ import {connectCoachProfile} from './r12-coach-profile.mjs';
 import {connectDashboardAdmin} from './r12-dashboard-admin.mjs';
 import {connectMediaEvents} from './r12-media-events.mjs';
 import {connectReleaseModules} from './r12-release-modules.mjs';
+import {connectSessionGuards} from './r12-session-guards.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const args=process.argv.slice(2);
@@ -63,6 +64,7 @@ with ZipFile(sys.argv[1]) as z:
   connectDashboardAdmin(output);
   connectMediaEvents(output);
   connectReleaseModules(output);
+  connectSessionGuards(output);
   connectViewport(output);
   const worker=readFileSync(join(here,'multi-media-worker.mjs'),'utf8');
   assert.equal(worker.split('__BETA_FIREBASE_WEB_KEY__').length,2,'Missing or duplicate Worker configuration marker');

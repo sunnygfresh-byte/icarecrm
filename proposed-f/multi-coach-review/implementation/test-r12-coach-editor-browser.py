@@ -15,13 +15,14 @@ assert "editorTargets.get(form)!==data.clientId" in app
 origin="https://icare-beta-v4-multi.pages.dev"
 outer="""<!doctype html><script>
 window.model={clientId:'synthetic-a',rows:{profile:[{displayName:'Synthetic A',program:'Foundation',startDate:'2026-12-01'}],contact:[{phone:'5550100',goal:'Strength'}],programs:[],workouts:[],calendar:[],trainingLogs:[],appointmentRequests:[],messages:[],measurements:[],checkins:[],checkinReviews:[],sharedNotes:[],nutritionLogs:[],photoUploads:[],documentUploads:[]}};
-window.writes=[];window.statusText='';
+window.writes=[];window.statusText='';window.holdSave=false;window.finishSave=null;
 window.__icareScopedCoachRead=()=>structuredClone(model);
 window.__icareScopedCoachReady=()=>{};
 window.__icareScopedCoachStatus=(_,s)=>{statusText=s;};
 window.__icareScopedCoachCommunication=async()=>({read:true,send:false});
 window.__icareScopedCoachWrite=async(_,cid,kind,input)=>{
  writes.push({cid,kind,input:structuredClone(input)});
+ if(window.holdSave)await new Promise(r=>window.finishSave=r);
  const groups={createProgram:'programs',createWorkout:'workouts',createAppointment:'calendar',updateProgram:'programs',updateWorkout:'workouts',updateAppointment:'calendar'};
  if(groups[kind]){
  const rows=model.rows[groups[kind]];
@@ -84,5 +85,29 @@ with sync_playwright() as p:
  before=count();page.evaluate("model.clientId='synthetic-b'")
  submit(form)
  assert count()==before
+ # Ordinary weight form must not dispatch to a different client.
+ f.locator("#detail").evaluate("e=>e.close()")
+ page.evaluate("model.clientId='synthetic-a'")
+ route_to("progress")
+ weight=f.locator('form[data-scoped-action="recordWeight"]')
+ weight.locator('[name="weightKg"]').fill("75")
+ before=count()
+ page.evaluate("model.clientId='synthetic-b'")
+ submit(weight)
+ assert count()==before
+ # While a valid save is in flight, switching clients must clear the old
+ # rendered form and records, and the old completion must not report success.
+ page.evaluate("model.clientId='synthetic-a';holdSave=true")
+ route_to("progress")
+ weight.locator('[name="weightKg"]').fill("76")
+ submit(weight)
+ page.wait_for_function("typeof finishSave==='function'")
+ page.evaluate("model.clientId='synthetic-b';model.rows.measurements=[]")
+ f.locator("body").evaluate("e=>e.ownerDocument.defaultView.__icareScopedRefresh()")
+ expect(f.locator("#main")).to_contain_text("synthetic-b")
+ expect(f.locator("#main")).not_to_contain_text("synthetic-a")
+ page.evaluate("finishSave();holdSave=false")
+ page.wait_for_function("()=>writes.at(-1)?.cid==='synthetic-a'")
+ assert page.evaluate("statusText")!="Native coach save confirmed"
  page.close();browser.close()
 print("PASS: staged native Coach program/workout/appointment create/edit, profile/contact dispatch and stale target denial (mock host).")
