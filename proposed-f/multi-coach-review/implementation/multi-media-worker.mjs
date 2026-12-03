@@ -53,7 +53,8 @@ export default {async fetch(request,env){
       const permission=role==='client'?await read(permissionPath):null;
       if(digest==='consent'){
         if(role!=='client')return deny(403);
-        const granted=(await read(consentPath))?.fields?.granted?.booleanValue===true;
+        const consent=await read(consentPath);
+        const granted=consent?.fields?.granted?.booleanValue===true && value(consent,'uid')===user.localId && value(consent,'clientId')===cid;
         if(request.method==='GET')return Response.json({granted},{headers});
         if(request.headers.get('Content-Type')!=='application/json')return deny(415);
         const body=request.body?.getReader();

@@ -1,6 +1,6 @@
 const HEX = /^[a-f0-9]{64}$/;
-const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-const kinds = new Set(['avatar','progress','attachment']);
+const ID = /^[A-Za-z0-9_-]{1,100}$/;
+const kinds = new Set(['avatar','attachment','client-photo','client-document']);
 const mime = {avatar:'image/png',progress:'image/webp',attachment:'application/pdf','client-photo':'image/png','client-document':'application/pdf'};
 const limit = {avatar:2<<20,progress:4<<20,attachment:5<<20,'client-photo':4<<20,'client-document':5<<20};
 const privateHeaders={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
@@ -35,6 +35,8 @@ async function readFile(request,kind){
   return valid?file:reply(415);
 }
 export async function serveMultiMedia(request,env,fetcher,owner,clientId,kind,digest){
+  if(!ID.test(owner)||!ID.test(clientId)||!kinds.has(kind)||!HEX.test(digest))return reply(404);
+  if(!['GET','POST'].includes(request.method))return reply(405);
   const writing=request.method==='POST';
   const cloud=env.CLOUDINARY_CLOUD_NAME?.trim(), key=env.CLOUDINARY_API_KEY?.trim(), secret=env.CLOUDINARY_API_SECRET?.trim();
   if(!/^[a-z0-9_-]+$/i.test(cloud||'')||!key||!secret)return reply(503);

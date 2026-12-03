@@ -23,7 +23,7 @@ globalThis.fetch=async(url,options)=>{
     if(url.includes('/other/')||url.includes('/client-2/'))return new Response(null,{status:403});
     if(url.endsWith('/profile/current'))return doc({clientId:field('client-1')});
     if(url.endsWith('/permissions/current'))return doc({uploadPhotos:permit(allowUpload),viewPhotos:permit(true)});
-    if(url.endsWith('/privateMediaConsent/client-photo'))return doc({granted:permit(granted),uid:field('client')});
+    if(url.endsWith('/privateMediaConsent/client-photo'))return doc({granted:permit(granted),uid:field('client'),clientId:field('client-1')});
     if(url.endsWith('/documents:commit')){
       assert.equal(actor,'client');
       const {writes:[write]}=JSON.parse(options.body);
@@ -62,6 +62,7 @@ assert.equal((await req(hash,'client','image/png',image)).status,403);
 assert.equal(cloud,0);
 allowUpload=true;
 assert.equal((await req('consent','client','application/json','true')).status,204);
+assert.deepEqual(await (await req('consent','client')).json(),{granted:true});
 assert.equal((await req(hash,'client','image/png',image)).status,204);
 assert.equal((await req(hash,'coach')).status,200);
 active=false;

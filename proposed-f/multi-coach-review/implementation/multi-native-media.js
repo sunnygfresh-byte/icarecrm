@@ -26,7 +26,7 @@ function mountNativeMedia(frame, context, currentUser, coach) {
     const token = await user.getIdToken();
     if (!active()) throw Error("Session changed");
     const path = "/api/media/"+encodeURIComponent(session.clientId)+"/"+kind+(digest?"/"+digest:"");
-    const response = await fetch(path,{...init,headers:{...init.headers,Authorization:"Bearer "+token}});
+    const response = await fetch(path,{...init,cache:'no-store',headers:{...init.headers,Authorization:"Bearer "+token}});
     if (!active() || !response.ok) throw Error("Media request failed");
     return response;
   }
@@ -135,8 +135,13 @@ function mountNativeMedia(frame, context, currentUser, coach) {
           try{
             await call(kind,"consent",{method:"POST",headers:{"Content-Type":"application/json"},body:String(next)});
             if(active()){showConsent(next);if(next)await refresh();}
-          }catch{if(active()){showConsent(false);feedback.textContent="Consent change was not confirmed.";}}
-          finally{if(active())checkbox.disabled=!canUpload&&!granted;}
+          }catch{if(active()){
+            showConsent(false);
+            try{const server=await (await call(kind,'consent')).json();if(active())showConsent(server.granted===true);}
+            catch{if(active()){checkbox.disabled=true;feedback.textContent='Consent status unavailable. Reload before changing it again.';return;}}
+            if(active())feedback.textContent='Consent change was not confirmed; server status restored.';
+          }}
+          if(active())checkbox.disabled=!canUpload&&!granted;
         };
       }
       section.append(form);
