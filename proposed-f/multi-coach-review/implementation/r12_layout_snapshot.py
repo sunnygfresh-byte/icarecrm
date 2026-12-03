@@ -1,5 +1,7 @@
 """Shared browser route and layout snapshot: no cross-frame handle races."""
 ROUTES={"coach":{"home":"home","clients":"clients","training":"training","calendar":"calendar","messages":"messages","progress":"progress","forms":"forms","notes":"notes","backups":"backups"},"client":{"home":"home","clients":"profile","training":"train","calendar":"calendar","messages":"messages","progress":"progress","forms":"checkin","photos":"photos","nutrition":"nutrition"}}
+WIDTHS=(1440,1280,1024,768,430,390,360)
+EXPECTED_CASES=2*len(WIDTHS)*2*sum(len(r) for r in ROUTES.values())
 SNAPSHOT="""a=>{
  try{
   const shell=document.querySelector(a.shell)?.contentDocument;
@@ -12,6 +14,7 @@ SNAPSHOT="""a=>{
   if(a.role==='coach'?inner.body.dataset.scopedRoute!==a.expected:inner.body.dataset.icareModule!==a.expected||inner.body.dataset.icareProfile!==a.cid)return false;
   const main=inner.querySelector(a.role==='coach'?'#main':'main');
   if(!main||!main.getClientRects().length||inner.defaultView.getComputedStyle(main).visibility==='hidden')return false;
+  if(a.role==='coach'&&!Array.from(main.querySelectorAll('h2')).some(e=>e.textContent==='Coaching workspace · '+a.cid))return false;
   const metrics=d=>({viewport:d.defaultView.innerWidth,overflow:d.documentElement.scrollWidth>d.defaultView.innerWidth+2});
   const i=metrics(inner),o=metrics(outer),top=metrics(document);
   let slot=null,ok;

@@ -34,6 +34,7 @@ jobs:
         run: |
           python3 proposed-f/multi-coach-review/implementation/test-r12-review-package.py
           python3 proposed-f/multi-coach-review/implementation/test-r12-master-operator.py
+          python3 -m compileall -q proposed-f/multi-coach-review/implementation
           python3 proposed-f/multi-coach-review/implementation/test-r12-live-browser-operator.py
           node --check proposed-f/multi-coach-review/implementation/r12-infrastructure-preflight.mjs
           node --test proposed-f/multi-coach-review/implementation/test-r12-infrastructure-preflight.mjs

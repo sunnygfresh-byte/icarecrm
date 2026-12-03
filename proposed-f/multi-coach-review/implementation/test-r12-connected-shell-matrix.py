@@ -4,7 +4,7 @@ Not authenticated, not a pixel-exact visual comparison, never reaches a live ser
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
-from r12_layout_snapshot import ROUTES,check_route
+from r12_layout_snapshot import ROUTES,WIDTHS,EXPECTED_CASES,check_route
 root=Path(sys.argv[1])
 origin="https://icare-beta-v4-multi.pages.dev"
 rows={"profile":[{"displayName":"Synthetic client","program":"Foundation","startDate":"2026-12-01"}],"contact":[{"phone":"5550100","goal":"Synthetic goal"}],"programs":[{"title":"Foundation"}],"workouts":[{"id":"synthetic-workout","title":"Synthetic workout"}],"calendar":[{"title":"Synthetic appointment","date":"2026-12-16","time":"10:00"}],"checkins":[],"messages":[],"nutritionLogs":[],"trainingLogs":[],"appointmentRequests":[],"measurements":[],"checkinReviews":[],"sharedNotes":[],"photoUploads":[],"documentUploads":[]}
@@ -40,7 +40,7 @@ with sync_playwright() as p:
    portal=page.frame_locator("#portal")
    frame=portal.frame_locator("#stage iframe")
    inner=frame if role=="coach" else frame.frame_locator("#mod")
-   for width in (1440,768,390):
+   for width in WIDTHS:
     page.set_viewport_size({"width":width,"height":1000 if width>=768 else 844})
     for mode in ("light","dark"):
      portal.locator("#mode").select_option(mode)
@@ -56,4 +56,4 @@ with sync_playwright() as p:
   browser.close()
 for failure in failures:print("FAIL",failure,flush=True)
 print("Connected synthetic shell matrix:",count,"route/theme/viewport checks;",len(failures),"failures",flush=True)
-if failures:sys.exit(1)
+if failures or count!=EXPECTED_CASES:sys.exit(1)

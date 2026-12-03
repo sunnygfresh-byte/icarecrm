@@ -6,14 +6,13 @@ import argparse,json,os,re,subprocess,sys,urllib.request,urllib.parse
 from pathlib import Path
 from zipfile import ZipFile
 from playwright.sync_api import sync_playwright,expect
-from r12_layout_snapshot import ROUTES,check_route
+from r12_layout_snapshot import ROUTES,WIDTHS,EXPECTED_CASES,check_route
 from importlib.util import spec_from_file_location,module_from_spec
 HERE=Path(__file__).resolve().parent
 spec=spec_from_file_location("pack",HERE/"prepare-r12-review-package.py")
 pack=module_from_spec(spec);spec.loader.exec_module(pack)
 HOST="https://icare-beta-v4-multi.pages.dev"
 PROJECT="icare-beta-v4"
-WIDTHS=(1440,1280,1024,768,430,390,360)
 SAFE=re.compile(r"synthetic-[A-Za-z0-9_-]{1,89}\Z")
 def need(x):
     if not x:raise ValueError("Preflight failed")
@@ -27,7 +26,7 @@ def req(url,token=None,payload=None):
     with urllib.request.build_opener(NoRedirect).open(request,timeout=20) as r:return json.load(r)
 def field(doc,key):return doc.get("fields",{}).get(key,{}).get("stringValue")
 def identity(config,user,role,cid):
-    need(set(user)=={"email","password"} and isinstance(user["email"],str) and isinstance(user["password"],str"))
+    need(set(user)=={"email","password"} and isinstance(user["email"],str) and isinstance(user["password"],str))
     result=req("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+urllib.parse.quote(config["apiKey"],safe=""),payload={**user,"returnSecureToken":True})
     uid=result["localId"];need(SAFE.fullmatch(uid))
     token=result["idToken"]
@@ -146,7 +145,7 @@ def main():
                         if errors:failures.append([engine,role,"browser errors",len(errors)])
                     finally:page.close()
             finally:browser.close()
-    need(not failures and count==504)
+    need(not failures and count==EXPECTED_CASES)
     need(req("https://firebaserules.googleapis.com/v1/projects/"+PROJECT+"/releases/cloud.firestore",adc)["rulesetName"]==release["rulesetName"])
     evidence={"scope":"authenticated synthetic browser routes using exact locally intercepted candidate assets; not hosted deployment or pixel parity","sourceCommit":manifest["sourceCommit"],"archiveSHA256":manifest["archiveSHA256"],"candidateRulesSHA256":manifest["candidateRulesSHA256"],"browserAcceptance":"PASS","assertions":count,"releaseEligible":False,"deployment":"NOT EXECUTED"}
     fd=os.open(folder/"live-browser-evidence.json",os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)

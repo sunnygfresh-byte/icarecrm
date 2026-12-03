@@ -1,5 +1,6 @@
 import unittest
 from r12_live_browser_operator import read_network,headers_for
+from r12_layout_snapshot import ROUTES,WIDTHS,EXPECTED_CASES
 class GuardTests(unittest.TestCase):
  def test_allow_only_read_stream_and_auth(self):
   self.assertTrue(read_network("https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel","POST"))
@@ -14,4 +15,9 @@ class GuardTests(unittest.TestCase):
  def test_specific_headers_override_wildcard(self):
   h=headers_for("/coach","/*\n  X-Test: base\n/coach\n  X-Test: coach\n/client\n  X-Test: client\n")
   self.assertEqual(h,{"X-Test":"coach"})
+ def test_complete_matrix_has_no_missing_routes_or_sizes(self):
+  self.assertEqual(set(ROUTES),{"coach","client"})
+  self.assertEqual([len(ROUTES[k]) for k in ("coach","client")],[9,9])
+  self.assertEqual(WIDTHS,(1440,1280,1024,768,430,390,360))
+  self.assertEqual(EXPECTED_CASES,504)
 if __name__=="__main__":unittest.main()
