@@ -1,0 +1,53 @@
+name: Existing beta live integrity and anonymous media denial
+on:
+  push:
+    branches: [v4-r12-design-baseline-review]
+    paths: ['.github/workflows/r12-live-readonly-review.yml']
+permissions:
+  contents: read
+jobs:
+  live-readonly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch pinned currently promoted archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download icare-beta-v4-multi-native-review --repo "$GITHUB_REPOSITORY" --pattern multi-coach-pages.zip
+          printf '%s  multi-coach-pages.zip\n' '2fafb6367ff9eebca54ab43a2c064498dbae1c7d3657be7cc239f46878901707' | sha256sum --check
+      - name: Verify live static files and anonymous media denial
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.error, zipfile, hashlib
+          origin='https://icare-beta-v4-multi.pages.dev'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          failures=[]
+          with zipfile.ZipFile('multi-coach-pages.zip') as z:
+              for path in ('index.html','coach.html','client.html','coach.js','client.js','scoped-coach.html','approved-client.html','harness.css'):
+                  try:
+                      expected=z.read(path)
+                      # Pages can redirect .html aliases; compare the extensionless canonical route.
+                      route='/' if path=='index.html' else '/'+(path[:-5] if path.endswith('.html') else path)
+                      with opener.open(urllib.request.Request(origin+route,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'}),timeout=20) as response:
+                          actual=response.read(len(expected)+1)
+                          assert response.status==200 and hashlib.sha256(actual).digest()==hashlib.sha256(expected).digest()
+                      print('PASS published file matches approved existing archive:',path,flush=True)
+                  except Exception as e:
+                      failures.append(path); print('FAIL live file:',path,type(e).__name__,flush=True)
+          for kind in ('avatar','attachment'):
+              try:
+                  with opener.open(origin+'/api/media/synthetic-client-1/'+kind+'/'+'0'*64,timeout=20) as response:
+                      failures.append(kind); print('FAIL anonymous media request returned',response.status,flush=True)
+              except urllib.error.HTTPError as e:
+                  if e.code==403 and e.headers.get('X-Beta-Media-Stage')=='authorization':
+                      print('PASS anonymous media denied before provider access:',kind,flush=True)
+                  else:
+                      failures.append(kind); print('FAIL unexpected media response:',kind,e.code,flush=True)
+              except Exception as e:
+                  failures.append(kind); print('FAIL media check:',kind,type(e).__name__,flush=True)
+          print('Scope: existing deployment only; no credentials, authenticated upload, provider verification, new candidate or deployment approval.')
+          if failures: raise SystemExit('Failed checks: '+', '.join(failures))
+          PY

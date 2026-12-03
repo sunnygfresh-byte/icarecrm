@@ -2,6 +2,7 @@ name: Revision 12 baseline and existing package verification
 on:
   push:
     branches: [v4-r12-design-baseline-review]
+    paths: ['.github/workflows/r12-design-baseline-review.yml', 'proposed-f/revision12/**']
 permissions:
   contents: read
 jobs:
