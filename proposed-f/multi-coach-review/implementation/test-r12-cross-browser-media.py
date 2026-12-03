@@ -57,7 +57,7 @@ with sync_playwright() as p:
    page.route("**/*",lambda r:r.fulfill(status=200,content_type="text/html",body='<meta name="viewport" content="width=device-width, initial-scale=1"><main id="main"></main>') if r.request.url=="https://offline.example.test/" else r.abort())
    page.goto("https://offline.example.test/")
    assert page.evaluate("isSecureContext && !!crypto.subtle")
-   page.evaluate(setup)
+   page.evaluate("()=>{"+setup+"}")
    if role=="coach":
     page.add_script_tag(content=handler(coach,"window.addEventListener('click',e=>{")+ "\n"+handler(coach,"window.addEventListener('submit',e=>{"))
    else:
