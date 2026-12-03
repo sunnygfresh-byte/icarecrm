@@ -51,7 +51,7 @@ with sync_playwright() as p:
     route(location)
     form=mod.locator('form[data-icare-submit="'+kind+'"]')
     expect(form).to_be_visible()
-    form.evaluate("(f,fields)=>{for(const [key,value] of Object.entries(fields)){if(!f.elements[key])throw Error('Missing '+key);const field=f.elements[key];if(field.type==='checkbox'){field.checked=Boolean(value);if(value)field.value=value;}else field.value=value;}f.requestSubmit()}",fields)
+    form.evaluate("(f,fields)=>{for(const [key,value] of Object.entries(fields)){if(!f.elements[key])throw Error('Missing '+key);const controls=Array.from(f.elements).filter(e=>e.name===key);if(controls.some(e=>e.type==='checkbox'||e.type==='radio')){for(const e of controls)e.checked=Boolean(value)&&e.value===value;}else controls[0].value=value;}f.requestSubmit()}",fields)
     page.wait_for_function("(kind)=>writes.at(-1)?.kind===kind",arg=kind)
     actual=page.evaluate("writes.at(-1).input")
     for key,value in wanted.items():assert actual.get(key)==value,(engine,variant,kind,key,actual)
@@ -59,9 +59,30 @@ with sync_playwright() as p:
    # The native optional concern control must also preserve a selected value.
    route("forms")
    checkin=mod.locator('form[data-icare-submit="submitCheckin"]')
-   checkin.evaluate("(f)=>{f.elements.energy.value='8';f.elements.reflection.value='Synthetic second check-in';const field=f.elements.pain;if(field.type==='checkbox')field.checked=true;field.value='Synthetic concern';f.requestSubmit()}")
+   selected=checkin.evaluate("""f=>{
+    f.elements.energy.value='8';f.elements.reflection.value='Synthetic second check-in';
+    const controls=Array.from(f.querySelectorAll('[name="pain"]')).filter(e=>!e.disabled);
+    if(!controls.length)throw Error('Missing native pain controls');
+    const choices=controls.filter(e=>e.type==='checkbox'||e.type==='radio');
+    let expected;
+    if(choices.length){
+      for(const c of choices)c.checked=false;
+      choices[0].checked=true;
+      const second=choices.find((c,i)=>i>0&&c.type==='checkbox'&&choices[0].type==='checkbox');
+      if(second)second.checked=true;
+      expected=choices.filter(c=>c.checked).map(c=>c.value).join(', ');
+    }else{
+      const c=controls[0];
+      if(c.tagName==='SELECT'){const option=Array.from(c.options).find(o=>!o.disabled&&o.value);if(!option)throw Error('No native concern option');c.value=option.value;}
+      else c.value='Synthetic concern';
+      expected=c.value;
+    }
+    if(!expected)throw Error('Native concern selection did not produce a value');
+    f.requestSubmit();return expected;
+   }""")
    page.wait_for_function("(n)=>writes.length===n",arg=len(cases)+1)
-   assert page.evaluate("writes.at(-1).input")=={"energy":8,"reflection":"Synthetic second check-in","pain":"Synthetic concern"}
+   actual=page.evaluate("writes.at(-1).input")
+   assert actual=={"energy":8,"reflection":"Synthetic second check-in","pain":selected},(engine,variant,actual,selected)
    # Check denied operations aren't rendered once permissions are revoked.
    for location,kind,permission in [("clients","editContact","editContact"),("calendar","requestAppointment","requestAppointment"),("training","logTraining","logTraining"),("progress","recordWeight","recordMeasurements"),("forms","submitCheckin","submitCheckins"),("forms","submitNote","submitNotes"),("nutrition","logNutrition","logNutrition")]:
     page.evaluate("(key)=>{model.permissions[key]=false}",permission)

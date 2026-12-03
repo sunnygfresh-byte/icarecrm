@@ -21,6 +21,8 @@ assert.equal(digest(readFileSync(archive)),'2fafb6367ff9eebca54ab43a2c064498dbae
 const tmp=mkdtempSync(join(tmpdir(),'r12-combined-'));
 const run=(cmd,args)=>{const r=spawnSync(cmd,args,{stdio:'inherit'});if(r.error)throw r.error;assert.equal(r.status,0,'Failed: '+args[0]);};
 const node=(file,...args)=>run(process.execPath,[file,...args]);
+const failures=[];
+const check=(label,fn)=>{try{fn();console.log('SUITE PASS: '+label);}catch(e){failures.push(label);console.error('SUITE FAIL: '+label+' ('+String(e?.message||e).slice(0,250)+')');}};
 const expected='404.html _headers _routes.json _worker.js approved-client.html client.html client.js coach.html coach.js harness.css index.html scoped-coach.html'.split(' ').sort();
 try{
  const base=join(tmp,'base');
@@ -49,27 +51,23 @@ try{
  assert(coach.includes('dashboardSummary(data,root)')&&coach.includes('adminTargets.get(form)!==data.clientId'));
  assert(readFileSync(join(candidate,'coach.js'),'utf8').includes('__icareScopedCoachCommunication'));
  assert.deepEqual(readdirSync(candidate).sort(),expected);
- // Run the actual connected capture handlers and media module with a fake browser host.
- run('python3',[join(here,'test-r12-media-browser.py'),candidate]);
- run('python3',[join(here,'test-r12-dashboard-admin-browser.py'),candidate]);
- run('python3',[join(here,'test-r12-cross-browser-media.py'),candidate]);
- run('python3',[join(here,'test-r12-coach-editor-browser.py'),candidate]);
- run('python3',[join(here,'test-r12-release-modules-browser.py'),candidate]);
- run('python3',[join(here,'test-r12-connected-shell-matrix.py'),candidate]);
- run('python3',[join(here,'test-r12-client-native-browser.py'),candidate]);
- console.log('PASS: rebuilt staged candidate with synthetic emulator rules, exact design input and native Coach contact binding. Not release-ready.');
- node(join(here,'test-r12-media-access.mjs'),join(candidate,'_worker.js'));
+ // Run all independent regressions after a successful candidate build.
+ for(const file of ['test-r12-client-native-browser.py','test-r12-media-browser.py','test-r12-dashboard-admin-browser.py','test-r12-cross-browser-media.py','test-r12-coach-editor-browser.py','test-r12-release-modules-browser.py','test-r12-connected-shell-matrix.py'])check(file,()=>run('python3',[join(here,file),candidate]));
+ check('PNG Worker',()=>node(join(here,'test-r12-media-access.mjs'),join(candidate,'_worker.js')));
  let pdf=readFileSync(join(here,'test-r12-media-access.mjs'),'utf8').replaceAll('client-photo','client-document').replaceAll('uploadPhotos','uploadDocuments').replaceAll('viewPhotos','viewResources').replaceAll('image/png','application/pdf').replaceAll("resource_type:'image'","resource_type:'raw'");
  pdf=pdf.replace('Uint8Array.from([137,80,78,71,13,10,26,10,1])','new TextEncoder().encode("%PDF-1.4\\nsynthetic")').replace("'icare-beta-v4-multi/tenant-a/client-1/client-document/'+hash","'icare-beta-v4-multi/tenant-a/client-1/client-document/'+hash+'.pdf'");
- const pdfTest=join(tmp,'pdf.mjs');writeFileSync(pdfTest,pdf);node(pdfTest,join(candidate,'_worker.js'));
- node('--test',join(here,'test-r12-record-domain.mjs'),join(here,'test-r12-provider-guard.mjs'),join(here,'test-r12-profile-domain.mjs'),join(here,'test-r12-dashboard-admin-domain.mjs'),join(here,'test-r12-provider-failures.mjs'),join(here,'test-r12-media-admin-domain.mjs'));
+ const pdfTest=join(tmp,'pdf.mjs');writeFileSync(pdfTest,pdf);check('PDF Worker',()=>node(pdfTest,join(candidate,'_worker.js')));
+ check('Domain and provider regressions',()=>node('--test',join(here,'test-r12-record-domain.mjs'),join(here,'test-r12-provider-guard.mjs'),join(here,'test-r12-profile-domain.mjs'),join(here,'test-r12-dashboard-admin-domain.mjs'),join(here,'test-r12-provider-failures.mjs'),join(here,'test-r12-media-admin-domain.mjs')));
  const config=join(tmp,'firebase.json');
  writeFileSync(config,JSON.stringify({firestore:{rules:'candidate.rules'},emulators:{firestore:{host:'127.0.0.1',port:18412},ui:{enabled:false},singleProjectMode:true}}));
  const packagePath=resolve(here,'../../package.json'),cli=resolve(here,'../../node_modules/firebase-tools/lib/bin/firebase.js');
  for(const [test,project] of [['test-r12-consent-rules.cjs','demo-icare-r12-media'],['test-r12-record-rules.cjs','demo-icare-r12-records'],['test-r12-contact-rules.cjs','demo-icare-r12-contact'],['test-r12-admin-rules.cjs','demo-icare-r12-admin'],['test-r12-profile-rules.cjs','demo-icare-r12-profile'],['test-r12-media-admin-rules.cjs','demo-icare-r12-media-admin'],['test-r12-permission-matrix.cjs','demo-icare-r12-permission-matrix']]){
   const command=[process.execPath,join(here,test),packagePath,rules].map(s=>"'"+s.replaceAll("'","'\\''")+"'").join(' ');
-  node(cli,'emulators:exec','--project',project,'--config',config,'--only','firestore',command);
+  check(test,()=>node(cli,'emulators:exec','--project',project,'--config',config,'--only','firestore',command));
  }
+ const diagnostic={sourceCommit:process.env.GITHUB_SHA||null,status:failures.length?'FAIL':'PASS',failedSuites:failures,releaseEligible:false};
+ if(process.env.ICARE_DIAGNOSTIC_PATH)writeFileSync(process.env.ICARE_DIAGNOSTIC_PATH,JSON.stringify(diagnostic,null,2)+'\n',{flag:'wx'});
+ assert.deepEqual(failures,[],'Independent regression suites failed: '+failures.join(', '));
  // Inventory and checksum of an offline-only package. No release or deployment is created.
  const zip=join(tmp,'offline-candidate.zip');
  run('python3',['-c','from pathlib import Path\nfrom zipfile import ZipFile, ZIP_DEFLATED\nimport sys\np=Path(sys.argv[1])\nwith ZipFile(sys.argv[2],"w",ZIP_DEFLATED) as z:\n for f in sorted(p.iterdir()): z.write(f,f.name)\nwith ZipFile(sys.argv[2]) as z: assert z.testzip() is None',candidate,zip]);

@@ -46,6 +46,7 @@ jobs:
       - name: Rebuild staged candidate and run integrated offline regressions
         env:
           ICARE_OFFLINE_EVIDENCE_PATH: r12-offline-evidence.json
+          ICARE_DIAGNOSTIC_PATH: r12-regression-diagnostics.json
         run: node proposed-f/multi-coach-review/implementation/r12-combined-offline.mjs multi-coach-pages.zip
       - name: Retain redacted offline evidence (not a deployable archive)
         uses: actions/upload-artifact@v4
@@ -57,6 +58,14 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      - name: Retain regression diagnostics even if acceptance fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r12-regression-diagnostics-${{ github.sha }}
+          path: r12-regression-diagnostics.json
+          retention-days: 7
+          if-no-files-found: ignore
   legacy-boundary:
     name: Existing CRM and authorization boundary regression
     runs-on: ubuntu-24.04
