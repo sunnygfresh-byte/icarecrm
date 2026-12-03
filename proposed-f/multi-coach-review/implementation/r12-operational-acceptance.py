@@ -2,7 +2,7 @@
 The existing candidate rules must already be explicitly authorized and active
 before live tests; this program never activates them.
 """
-import argparse,importlib.util,json,os,re,subprocess,sys
+import argparse,hashlib,importlib.util,io,json,os,re,subprocess,sys,zipfile
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("master",HERE/"r12-master-operator.py")
@@ -10,7 +10,7 @@ master=importlib.util.module_from_spec(spec);spec.loader.exec_module(master)
 REPO="sunnygfresh-byte/icarecrm"
 BRANCH="v4-r12-combined-engineering-review"
 WORKFLOW=".github/workflows/r12-combined-engineering-review.yml"
-GATES=("firebase","sync","media","browser","infrastructure")
+GATES=("infrastructure","firebase","sync","media","browser")
 FILES={"firebase":"live-firebase-read-evidence.json","sync":"live-firebase-sync-evidence.json","media":"live-media-evidence.json","browser":"live-browser-evidence.json","infrastructure":"read-only-infrastructure-evidence.json"}
 def need(value,message):
     if not value:raise ValueError(message)
@@ -37,6 +37,26 @@ def write_private(path,obj):
 def gh(path):
     r=subprocess.run(["gh","api","repos/"+REPO+"/"+path],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,check=True)
     return json.loads(r.stdout)
+def verify_artifact_bytes(meta,raw,source,local):
+    need(meta.get("name")=="r12-offline-evidence-"+source and meta.get("expired") is False,"Wrong or expired CI artifact")
+    need(meta.get("digest")=="sha256:"+hashlib.sha256(raw).hexdigest(),"CI artifact digest mismatch")
+    need(len(raw)<=10_000_000,"CI evidence archive too large")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        need(sorted(z.namelist())==["r12-dependency-audit.json","r12-offline-evidence.json"],"Unexpected CI evidence archive")
+        for i in z.infolist():need(0<i.file_size<=10_000_000 and not i.is_dir(),"Invalid CI evidence entry")
+        need(z.read("r12-offline-evidence.json")==local,"Local evidence is not the GitHub artifact")
+        audit=json.loads(z.read("r12-dependency-audit.json"))
+        counts=audit.get("metadata",{}).get("vulnerabilities",{})
+        return {"artifactDigest":meta["digest"],"auditAvailable":isinstance(counts,dict) and isinstance(counts.get("total"),int) and not audit.get("error"),"vulnerabilities":counts if isinstance(counts,dict) else {}}
+def verify_ci_artifact(run,source,local):
+    items=gh("actions/runs/"+str(run)+"/artifacts?per_page=100")["artifacts"]
+    matches=[x for x in items if x.get("name")=="r12-offline-evidence-"+source and not x.get("expired")]
+    need(len(matches)==1,"Unique retained CI evidence required")
+    artifact=matches[0]
+    need(isinstance(artifact.get("id"),int) and artifact["id"]>0,"Invalid artifact ID")
+    need(0<artifact.get("size_in_bytes",0)<=10_000_000,"Invalid artifact size")
+    result=subprocess.run(["gh","api","repos/"+REPO+"/actions/artifacts/"+str(artifact["id"])+"/zip"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True)
+    return verify_artifact_bytes(artifact,result.stdout,source,local)
 def validate_input(data):
     need(isinstance(data,dict) and set(data)=={"tokens","browser"},"Expected local token and browser inputs")
     t=data["tokens"];b=data["browser"]
@@ -59,6 +79,7 @@ def main():
     need(a.run>0,"Invalid run")
     verify_ci(gh("actions/runs/"+str(a.run)),gh("actions/runs/"+str(a.run)+"/jobs")["jobs"],source)
     offline=master.check_offline(a.offline_evidence,source)
+    verify_ci_artifact(a.run,source,a.offline_evidence.read_bytes())
     folder=a.review_dir.resolve()
     need(folder!=master.ROOT and master.ROOT not in folder.parents,"Review directory must be outside repository")
     common=["--offline-evidence",str(a.offline_evidence.resolve())]
