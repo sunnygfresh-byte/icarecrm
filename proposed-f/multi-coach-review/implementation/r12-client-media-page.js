@@ -1,0 +1,1 @@
+pages.photos=guard(p=>heading('Photos & documents','Permission-controlled private media')+card('Media access',notice('Use the private media controls below. Client consent and permissions are required for uploads and access.')));

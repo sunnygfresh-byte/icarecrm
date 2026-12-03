@@ -12,6 +12,7 @@ import {connectCoachProfile} from './r12-coach-profile.mjs';
 import {connectDashboardAdmin} from './r12-dashboard-admin.mjs';
 import {connectMediaEvents} from './r12-media-events.mjs';
 import {connectViewport} from './r12-connected-viewport.mjs';
+import {connectReleaseModules} from './r12-release-modules.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 const archive=resolve(process.argv[2]);
 const digest=b=>createHash('sha256').update(b).digest('hex');
@@ -35,6 +36,7 @@ try{
  connectCoachProfile(candidate,locked);
  connectDashboardAdmin(candidate);
  connectMediaEvents(candidate);
+ connectReleaseModules(candidate);
  connectViewport(candidate);
  const worker=readFileSync(join(here,'multi-media-worker.mjs'),'utf8').replace('__BETA_FIREBASE_WEB_KEY__','synthetic-offline-only');
  await build({stdin:{contents:worker,resolveDir:here,sourcefile:'multi-media-worker.mjs'},bundle:true,platform:'browser',format:'esm',outfile:join(candidate,'_worker.js')});
@@ -50,16 +52,17 @@ try{
  run('python3',[join(here,'test-r12-dashboard-admin-browser.py'),candidate]);
  run('python3',[join(here,'test-r12-cross-browser-media.py'),candidate]);
  run('python3',[join(here,'test-r12-coach-editor-browser.py'),candidate]);
+ run('python3',[join(here,'test-r12-release-modules-browser.py'),candidate]);
  console.log('PASS: rebuilt staged candidate with synthetic emulator rules, exact design input and native Coach contact binding. Not release-ready.');
  node(join(here,'test-r12-media-access.mjs'),join(candidate,'_worker.js'));
  let pdf=readFileSync(join(here,'test-r12-media-access.mjs'),'utf8').replaceAll('client-photo','client-document').replaceAll('uploadPhotos','uploadDocuments').replaceAll('viewPhotos','viewResources').replaceAll('image/png','application/pdf').replaceAll("resource_type:'image'","resource_type:'raw'");
  pdf=pdf.replace('Uint8Array.from([137,80,78,71,13,10,26,10,1])','new TextEncoder().encode("%PDF-1.4\\nsynthetic")').replace("'icare-beta-v4-multi/tenant-a/client-1/client-document/'+hash","'icare-beta-v4-multi/tenant-a/client-1/client-document/'+hash+'.pdf'");
  const pdfTest=join(tmp,'pdf.mjs');writeFileSync(pdfTest,pdf);node(pdfTest,join(candidate,'_worker.js'));
- node('--test',join(here,'test-r12-record-domain.mjs'),join(here,'test-r12-provider-guard.mjs'),join(here,'test-r12-profile-domain.mjs'),join(here,'test-r12-dashboard-admin-domain.mjs'),join(here,'test-r12-provider-failures.mjs'));
+ node('--test',join(here,'test-r12-record-domain.mjs'),join(here,'test-r12-provider-guard.mjs'),join(here,'test-r12-profile-domain.mjs'),join(here,'test-r12-dashboard-admin-domain.mjs'),join(here,'test-r12-provider-failures.mjs'),join(here,'test-r12-media-admin-domain.mjs'));
  const config=join(tmp,'firebase.json');
  writeFileSync(config,JSON.stringify({firestore:{rules:'candidate.rules'},emulators:{firestore:{host:'127.0.0.1',port:18412},ui:{enabled:false},singleProjectMode:true}}));
  const packagePath=resolve(here,'../../package.json'),cli=resolve(here,'../../node_modules/firebase-tools/lib/bin/firebase.js');
- for(const [test,project] of [['test-r12-consent-rules.cjs','demo-icare-r12-media'],['test-r12-record-rules.cjs','demo-icare-r12-records'],['test-r12-contact-rules.cjs','demo-icare-r12-contact'],['test-r12-admin-rules.cjs','demo-icare-r12-admin'],['test-r12-profile-rules.cjs','demo-icare-r12-profile']]){
+ for(const [test,project] of [['test-r12-consent-rules.cjs','demo-icare-r12-media'],['test-r12-record-rules.cjs','demo-icare-r12-records'],['test-r12-contact-rules.cjs','demo-icare-r12-contact'],['test-r12-admin-rules.cjs','demo-icare-r12-admin'],['test-r12-profile-rules.cjs','demo-icare-r12-profile'],['test-r12-media-admin-rules.cjs','demo-icare-r12-media-admin']]){
   const command=[process.execPath,join(here,test),packagePath,rules].map(s=>"'"+s.replaceAll("'","'\\''")+"'").join(' ');
   node(cli,'emulators:exec','--project',project,'--config',config,'--only','firestore',command);
  }

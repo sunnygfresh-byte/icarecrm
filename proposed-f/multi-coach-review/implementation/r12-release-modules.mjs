@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+export function connectReleaseModules(directory){
+ const exact=(s,a,b)=>{assert.equal(s.split(a).length,2,'Release module anchor changed: '+a);return s.replace(a,()=>b);};
+ const local=name=>readFileSync(new URL(name,import.meta.url),'utf8');
+ const edit=(file,fn)=>{const p=join(directory,file);writeFileSync(p,fn(readFileSync(p,'utf8')));};
+ const helpers=local('r12-media-admin-domain.mjs').replaceAll('export const ','const ').replaceAll('export function ','function ');
+ edit('coach.js',s=>{
+  s=exact(s,'case "setMessaging":',[
+   'case "setR12MediaPermissions": {',
+   ' if(s2.role!=="coach")throw Error("Access denied");',
+   ' const command=r12MediaPermissionCommand(input);',
+   ' const record=doc(col(cid,"permissions"),"current");',
+   ' await runTransaction(db,async tx=>{',
+   '  if(auth.currentUser?.uid!==s2.identity.uid||membership?.tenantId!==s2.identity.tenantId||membership?.role!=="coach")throw Error("Session changed");',
+   '  const current=await tx.get(record);if(!current.exists())throw Error("Permissions unavailable");',
+   '  const changes=r12MediaPermissionChanges(current.data(),command);if(Object.keys(changes).length)tx.update(record,changes);',
+   ' });return;',
+   '}',
+   'case "setMessaging":'].join('\n'));
+  s=exact(s,'if (!Object.hasOwn(permissions, kind)) throw Error("Unknown action");','if(kind==="setR12MediaPermissions"){if(s2.role!=="coach")throw Error("Access denied");permissions.setR12MediaPermissions=null;}\nif (!Object.hasOwn(permissions, kind)) throw Error("Unknown action");');
+  s=exact(s,'"editProfile","setMessaging"].includes(kind)','"editProfile","setMessaging","setR12MediaPermissions"].includes(kind)');
+  const anchor='window.__icareScopedCoachWrite = async (source, cid, kind, input) => {';
+  s=exact(s,anchor,local('r12-media-admin-bridge.js')+anchor);
+  return s+'\n'+helpers;
+ });
+ edit('scoped-coach.html',s=>{
+  const re=/(<script id="coach-app" type="application\/json">)([\s\S]*?)(<\/script>)/;assert(re.test(s));
+  return s.replace(re,(_,a,b,c)=>{
+   let js=JSON.parse(b);
+   js=exact(js,'function show(){',local('r12-media-admin-ui.js')+'\nfunction show(){');
+   js=exact(js,'messagingSettings(data,root);','messagingSettings(data,root);r12MediaSettings(data,root);');
+   js=exact(js,'(kind==="setMessaging"&&adminTargets.get(form)!==data.clientId)','(kind==="setMessaging"&&adminTargets.get(form)!==data.clientId)||(kind==="setR12MediaPermissions"&&mediaAdminTargets.get(form)!==data.clientId)');
+   return a+JSON.stringify(js).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c;
+  });
+ });
+ edit('approved-client.html',s=>{
+  const re=/(<script id="legacy" type="application\/json">)([\s\S]*?)(<\/script>)/;assert(re.test(s));
+  return s.replace(re,(_,a,b,c)=>{
+   const data=JSON.parse(b);
+   for(const key of ['clientJourney','clientMonthJourney']){
+    let js=data[key];assert.equal(typeof js,'string');
+    const replacePage=(name,next,source)=>{
+     const start=' pages.'+name+'=guard(',end=' pages.'+next+'=guard(';
+     assert.equal(js.split(start).length,2);const i=js.indexOf(start),j=js.indexOf(end,i+start.length);assert(j>i);
+     js=js.slice(0,i)+' '+source.trim()+'\n'+js.slice(j);
+    };
+    replacePage('home','calendar',local('r12-client-home.js'));
+    replacePage('photos','nutrition',local('r12-client-media-page.js'));
+    data[key]=js;
+   }
+   return a+JSON.stringify(data).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c;
+  });
+ });
+ console.log('Staged Client home data bindings, private media-only upload interface and scoped Coach media administration.');
+}
