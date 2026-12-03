@@ -24,7 +24,7 @@ jobs:
       - name: Install isolated browser test dependencies
         run: |
           python3 -m pip install playwright
-          python3 -m playwright install chromium --with-deps
+          python3 -m playwright install chromium webkit --with-deps
       - name: Fetch pinned existing archive
         env:
           GH_TOKEN: ${{ github.token }}

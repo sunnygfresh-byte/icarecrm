@@ -7,7 +7,13 @@ function mountNativeMedia(frame, context, currentUser, coach) {
   const session = context();
   const user = currentUser();
   if (!session || !user) return;
-  const active = () => context()?.clientId === session.clientId && currentUser() === user && root.contains(panel);
+  const permissionFingerprint=value=>JSON.stringify(Object.entries(value?.permissions||{}).sort(([a],[b])=>a.localeCompare(b)));
+  const permissionsAtMount=permissionFingerprint(session);
+  const active = () => {
+    const latest=context();
+    return latest?.clientId===session.clientId&&currentUser()===user&&panel.isConnected&&root.contains(panel)&&
+      (coach||permissionFingerprint(latest)===permissionsAtMount);
+  };
   const make = (tag, text) => {
     const node = doc.createElement(tag);
     if (text) node.textContent = text;
@@ -21,10 +27,10 @@ function mountNativeMedia(frame, context, currentUser, coach) {
   feedback.setAttribute("role","status");
   panel.append(feedback);
   root.append(panel);
-  async function call(kind, digest, init={}) {
+  async function call(kind, digest, init={}, permitted=()=>true) {
     if (!active()) throw Error("Session changed");
     const token = await user.getIdToken();
-    if (!active()) throw Error("Session changed");
+    if (!active() || !permitted()) throw Error("Session or consent changed");
     const path = "/api/media/"+encodeURIComponent(session.clientId)+"/"+kind+(digest?"/"+digest:"");
     const response = await fetch(path,{...init,cache:'no-store',headers:{...init.headers,Authorization:"Bearer "+token}});
     if (!active() || !response.ok) throw Error("Media request failed");
@@ -36,7 +42,7 @@ function mountNativeMedia(frame, context, currentUser, coach) {
     ["client-photo","Progress photos","image/png",4*1024*1024,"uploadPhotos","viewPhotos"],
     ["client-document","Client resources and documents","application/pdf",5*1024*1024,"uploadDocuments","viewResources"]
   ]) {
-    if (!coach && kind==="attachment" && session.permissions.viewResources!==true) continue;
+    if (!coach && ((kind==="attachment" && session.permissions.viewResources!==true)||(kind==="avatar" && session.permissions.viewProfile!==true))) continue;
     const clientFile=Boolean(uploadPermission);
     if(clientFile&&!coach&&page!=="photos"&&!(kind==="client-document"&&page==="profile"&&session.permissions.viewResources===true))continue;
     const canUpload=coach?!clientFile:clientFile&&page==="photos"&&session.permissions[uploadPermission]===true;
@@ -51,7 +57,7 @@ function mountNativeMedia(frame, context, currentUser, coach) {
     const objectUrls=new Set();
     const revokeUrl=url=>{if(objectUrls.delete(url))frame.URL.revokeObjectURL(url);};
     const clearList=()=>{for(const url of objectUrls)revokeUrl(url);list.replaceChildren();};
-    const observer=new frame.MutationObserver(()=>{if(!panel.isConnected||!active()){for(const url of objectUrls)revokeUrl(url);observer.disconnect();}});
+    const observer=new frame.MutationObserver(()=>{if(!panel.isConnected||!active()){for(const url of objectUrls)revokeUrl(url);observer.disconnect();if(panel.isConnected&&!active())panel.remove();}});
     observer.observe(doc.documentElement,{childList:true,subtree:true});
     frame.addEventListener("pagehide",()=>{for(const url of objectUrls)revokeUrl(url);observer.disconnect();},{once:true});
     const display = ids => {
@@ -170,7 +176,7 @@ function mountNativeMedia(frame, context, currentUser, coach) {
           const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
           const id=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
           if(!active()||!granted||revision!==consentRevision)throw Error('Consent or session changed');
-          await call(kind,id,{method:"POST",headers:{"Content-Type":mime},body:file});
+          await call(kind,id,{method:"POST",headers:{"Content-Type":mime},body:file},()=>granted&&revision===consentRevision);
           if(active()&&granted&&revision===consentRevision){
             feedback.textContent="Upload confirmed.";
             form.reset();
