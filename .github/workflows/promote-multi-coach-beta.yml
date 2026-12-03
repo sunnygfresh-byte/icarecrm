@@ -1,0 +1,112 @@
+name: Promote reviewed multi-coach beta
+
+on:
+  push:
+    branches: [v4-multi-coach-beta-review]
+    paths: ['.github/icare-beta-v4-multi-promotion.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: icare-beta-v4-multi-promotion
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'sunnygfresh-byte/icarecrm' && github.ref == 'refs/heads/v4-multi-coach-beta-review'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require a protected beta environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/icare-beta-v4-multi" |
+            jq -e '.deployment_branch_policy.custom_branch_policies == true and any(.protection_rules[]?; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length > 0))'
+          gh api "repos/$GITHUB_REPOSITORY/environments/icare-beta-v4-multi/deployment-branch-policies" |
+            jq -e '.total_count == 1 and .branch_policies[0].name == "v4-multi-coach-beta-review" and .branch_policies[0].type == "branch"'
+      - name: Fetch and validate the exact reviewed artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: icare-beta-v4-multi-native-review
+          EXPECTED_SHA256: 2fafb6367ff9eebca54ab43a2c064498dbae1c7d3657be7cc239f46878901707
+        run: |
+          [[ "$RELEASE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$ ]]
+          [[ "$EXPECTED_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern multi-coach-pages.zip
+          printf '%s  multi-coach-pages.zip\n' "$EXPECTED_SHA256" | sha256sum --check
+          python - <<'PY'
+          from zipfile import ZipFile
+          from stat import S_ISLNK
+          names = set("404.html _headers _routes.json _worker.js approved-client.html client.html client.js coach.html coach.js harness.css index.html scoped-coach.html".split())
+          with ZipFile("multi-coach-pages.zip") as archive:
+              entries = archive.infolist()
+              assert len(entries) == len(names) and set(archive.namelist()) == names
+              assert all(not S_ISLNK(entry.external_attr >> 16) and entry.file_size < 20_000_000 for entry in entries)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-beta-archive
+          path: multi-coach-pages.zip
+          if-no-files-found: error
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-24.04
+    environment: icare-beta-v4-multi
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-beta-archive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Promote and verify the isolated Pages deployment
+        env:
+          EXPECTED_SHA256: 2fafb6367ff9eebca54ab43a2c064498dbae1c7d3657be7cc239f46878901707
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.BETA_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.BETA_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_SEND_METRICS: 'false'
+        run: |
+          printf '%s  multi-coach-pages.zip\n' "$EXPECTED_SHA256" | sha256sum --check
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ ]]
+          [[ -n "$CLOUDFLARE_API_TOKEN" ]]
+          unzip -q multi-coach-pages.zip -d pages
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/icare-beta-v4-multi"
+          cf() { curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$@"; }
+          project=$(cf "$api")
+          jq -e '.success and .result.name=="icare-beta-v4-multi" and .result.subdomain=="icare-beta-v4-multi.pages.dev" and .result.production_branch=="synthetic-beta" and .result.source==null' <<< "$project" >/dev/null
+          prior=$(jq -er '.result.canonical_deployment.id' <<< "$project")
+          [[ "$prior" =~ ^[a-f0-9-]+$ ]]
+          rollback() {
+            cf -X POST "$api/deployments/$prior/rollback" | jq -e '.success' >/dev/null
+            for attempt in {1..12}; do
+              if [[ "$(cf "$api" | jq -er '.result.canonical_deployment.id')" == "$prior" ]]; then return 0; fi
+              sleep 2
+            done
+            return 1
+          }
+          rollback_pending=true
+          trap 'if $rollback_pending; then rollback; fi' EXIT
+          deploy_failed=false
+          npx --yes wrangler@4.170.0 pages deploy pages --project-name icare-beta-v4-multi --branch synthetic-beta || deploy_failed=true
+          if ! $deploy_failed; then
+            for attempt in {1..12}; do
+              headers=$(curl --silent --show-error --max-time 12 -o /dev/null -D - "https://icare-beta-v4-multi.pages.dev/api/media/synthetic-client-1/avatar/$(printf '%064d' 0)") || headers=''
+              if grep -qiE '^HTTP/[^ ]+ 403([[:space:]]|$)' <<< "$headers" &&
+                 grep -qiE '^x-beta-media-stage: authorization[[:space:]]*$' <<< "$headers" &&
+                 curl --fail --silent --show-error https://icare-beta-v4-multi.pages.dev/coach.js | cmp -s pages/coach.js - &&
+                 curl --fail --silent --show-error https://icare-beta-v4-multi.pages.dev/client.js | cmp -s pages/client.js -; then
+                rollback_pending=false
+                exit 0
+              fi
+              sleep 3
+            done
+          fi
+          exit 1
