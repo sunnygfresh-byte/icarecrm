@@ -10,6 +10,19 @@ const REGISTRY='icareR12AcceptanceTenants';
 const safe=x=>typeof x==='string'&&/^synthetic-[A-Za-z0-9_-]{1,89}$/.test(x);
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const required=['viewProfile','viewPrograms','viewWorkouts','viewCalendar','logTraining','viewProgress','viewCheckins','submitCheckins','recordMeasurements','viewNutrition','logNutrition','requestAppointment','viewSharedNotes','submitNotes','uploadPhotos','viewPhotos','uploadDocuments','viewResources'];
+export function inventory(rows){
+ const groups=new Map();
+ for(const row of rows){
+  if(!safe(row.tenantId))continue;
+  const g=groups.get(row.tenantId)||{tenant:row.tenantId,total:0,activeCoach:0,activeClient:0,nonSyntheticUid:0};
+  g.total++;
+  if(!safe(row.uid))g.nonSyntheticUid++;
+  if(row.status==='active'&&row.role==='coach')g.activeCoach++;
+  if(row.status==='active'&&row.role==='client')g.activeClient++;
+  groups.set(row.tenantId,g);
+ }
+ return [...groups.values()].sort((a,b)=>a.tenant.localeCompare(b.tenant)).map(g=>({...g,pairShape:g.total===2&&g.activeCoach===1&&g.activeClient===1&&g.nonSyntheticUid===0}));
+}
 export function checkMemberships(rows){
  assert.equal(rows.length,4,'Exactly four dedicated identities required');
  const groups=new Map();
@@ -34,8 +47,9 @@ export function checkFixture({uid,account,index,profile,permissions,communicatio
  return missing;
 }
 async function main(){
- const [mode,batchArg,reviewArg]=process.argv.slice(2);
- assert(mode==='CHECK-SCOPED-LIVE-PREREQUISITES'&&batchArg&&reviewArg&&process.argv.length===5);
+ const [mode,batchArg,reviewArg,...selected]=process.argv.slice(2);
+ assert(batchArg&&reviewArg);
+ assert(mode==='LIST-SCOPED-SYNTHETIC-TENANTS'&&selected.length===0||mode==='CHECK-SCOPED-LIVE-PREREQUISITES'&&selected.length===2&&selected.every(safe)&&new Set(selected).size===2,'Choose two explicitly identified synthetic tenants or run inventory first');
  assert(!process.env.FIRESTORE_EMULATOR_HOST&&!process.env.FIREBASE_AUTH_EMULATOR_HOST);
  const batch=resolve(batchArg),review=resolve(reviewArg);
  assert(review.startsWith(batch+ (process.platform==='win32'?'\\':'/')));
@@ -66,8 +80,23 @@ async function main(){
   const db=getFirestore(app),auth=getAuth(app);
   const registry=await db.collection(REGISTRY).limit(1).get();
   assert(registry.empty,'Registry is not empty; reconcile prior entries before activation');
-  const ids=await db.collection('icareV4Identities').where('tenantId','>=','synthetic-').where('tenantId','<','synthetic.').limit(5).get();
-  const groups=checkMemberships(ids.docs.map(d=>({...d.data(),uid:d.id})));
+  const identities=db.collection('icareV4Identities');
+  if(mode==='LIST-SCOPED-SYNTHETIC-TENANTS'){
+   const ids=await identities.where('tenantId','>=','synthetic-').where('tenantId','<','synthetic.').select('tenantId','role','status').limit(101).get();
+   assert(ids.size<=100,'Synthetic inventory exceeds 100 identities; explicit tenant IDs required');
+   console.log('Synthetic identity count: '+ids.size);
+   const rows=inventory(ids.docs.map(d=>({...d.data(),uid:d.id})));
+   for(const row of rows)console.log(JSON.stringify(row));
+   console.log('INVENTORY ONLY - HOLD. No tenant selected or registered; no rules or records changed.');
+   return;
+  }
+  const rows=[];
+  for(const tenant of selected){
+   const snap=await identities.where('tenantId','==',tenant).limit(3).get();
+   assert.equal(snap.size,2,'Selected tenant must contain exactly two identities');
+   rows.push(...snap.docs.map(d=>({...d.data(),uid:d.id})));
+  }
+  const groups=checkMemberships(rows);
   const missing=[];
   let index=0;
   for(const [tenant,actors] of groups){
@@ -91,7 +120,7 @@ async function main(){
   console.log('PASS: exactly two dedicated synthetic coach/client pairs; no registered acceptance tenants.');
   if(missing.length)console.log('PENDING permission flags: '+missing.join(', '));
   else console.log('PASS: required synthetic permission flags and initially-off consent.');
-  const evidence={status:'HOLD',scope:'read-only live activation prerequisites; no rules or records changed',sourceCommit:SOURCE,archiveSHA256:m.archiveSHA256,candidateRulesSHA256:m.candidateRulesSHA256,previousRulesSHA256:m.previousRulesSHA256,verifiedSyntheticTenants:2,verifiedSyntheticAccounts:4,registryEmpty:true,missingPermissions:missing,liveActivation:'NOT EXECUTED',credentialSignIn:'NOT TESTED',cloudinary:'NOT TESTED',releaseEligible:false};
+  const evidence={status:'HOLD',scope:'read-only live activation prerequisites; no rules or records changed',sourceCommit:SOURCE,archiveSHA256:m.archiveSHA256,candidateRulesSHA256:m.candidateRulesSHA256,previousRulesSHA256:m.previousRulesSHA256,selectedSyntheticTenants:groups.map(([tenant])=>tenant),verifiedSyntheticTenants:2,verifiedSyntheticAccounts:4,registryEmpty:true,missingPermissions:missing,liveActivation:'NOT EXECUTED',credentialSignIn:'NOT TESTED',cloudinary:'NOT TESTED',releaseEligible:false};
   await writeFile(join(review,'live-activation-prerequisites.HOLD.json'),JSON.stringify(evidence,null,2)+'\n',{flag:'wx',mode:0o600});
   console.log('READ-ONLY PREFLIGHT COMPLETE - HOLD. No rules activated. Fresh sign-ins and Cloudinary credential validation remain.');
  }finally{await deleteApp(app);}
