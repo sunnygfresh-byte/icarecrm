@@ -27,7 +27,7 @@ export function connectViewport(directory){
     assert.equal([...html.matchAll(new RegExp(coachApp.source,'g'))].length,1);
     return html.replace(coachApp,(_,open,payload,close)=>{
       let inner=JSON.parse(payload);
-      const css='<style>@media(max-width:767px){body[data-scoped-route="training"] #main form label:has(>select),body[data-scoped-route="training"] #main form select{box-sizing:border-box;min-inline-size:0;inline-size:100%;max-inline-size:100%}}</style>';
+      const css='<style>body[data-scoped-route="training"] #main form label:has(>select),body[data-scoped-route="training"] #main form select{box-sizing:border-box;min-inline-size:0;max-inline-size:100%}@media(max-width:767px){body[data-scoped-route="training"] #main form label:has(>select),body[data-scoped-route="training"] #main form select{inline-size:100%}}</style>';
       inner=exact(inner,'</head>',css+'</head>');
       const option=[
         "const workoutTitle=w.title||'Workout '+(select.options.length+1);",

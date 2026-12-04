@@ -24,7 +24,7 @@ jobs:
           actual=set(subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines())
           assert actual==expected,actual
           path='proposed-f/multi-coach-review/implementation/r12-connected-viewport.mjs'
-          assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()=='98f5734aa829a9055e1ce19318e6f69b6d1e49de'
+          assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()=='8edef7e1f5b43ed66226f872b51577153accd84c'
           print('PASS: exact repaired source; no rules, production, reference design or promotion changes')
           PY
   responsive-stress:
