@@ -1,0 +1,28 @@
+name: R12 consolidated local release operator validation
+on:
+  push:
+    branches: [v4-r12-local-release-batch-review]
+    paths:
+      - 'proposed-f/multi-coach-review/implementation/r12-local-release-batch.py'
+      - '.github/workflows/r12-local-release-batch-review.yml'
+permissions:
+  contents: read
+jobs:
+  local-operator-guards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and exercise local operator guard fixtures
+        run: |
+          python3 -m py_compile proposed-f/multi-coach-review/implementation/r12-local-release-batch.py
+          python3 proposed-f/multi-coach-review/implementation/r12-local-release-batch.py --self-test
+      - name: Verify the reviewed engineering source is unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/v4-r12-combined-engineering-review" --jq .commit.sha)" = '41982ac855a4744eee1239e3541dc732c5c20c2a'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = '01d13c1e611214a2e3af635cd33dba755d4cdb4b'
+          echo 'Local operator is not executed by CI. No live rules, credentials, approvals or deployment.'
