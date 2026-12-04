@@ -9,6 +9,14 @@ class Test(unittest.TestCase):
   self.assertIsNone(m.saved_password(d,"unknown@example.test","coach",True))
   self.assertEqual(m.saved_password({"coachPassword":"fixture"},"test@example.test","coach",True),"fixture")
   self.assertIsNone(m.saved_password({"coachPassword":"fixture"},"test@example.test","coach"))
+ def test_exact_second_pair_role_strings(self):
+  d={"coach":"fixture-coach","client":"fixture-client"}
+  self.assertEqual(m.saved_password(d,"test@example.test","coach",True),"fixture-coach")
+  self.assertEqual(m.saved_password(d,"other@example.test","client",True),"fixture-client")
+  self.assertIsNone(m.saved_password(d,"test@example.test","coach"))
+  self.assertIsNone(m.saved_password({**d,"other":"fixture"},"test@example.test","coach",True))
+  self.assertIsNone(m.saved_password({"coach":"fixture","client":""},"test@example.test","coach",True))
+  self.assertIsNone(m.saved_password(d,"test@example.test","admin",True))
  def test_cloud(self):
   self.assertEqual(m.cloud_values({"CLOUDINARY_CLOUD_NAME":"cloud","CLOUDINARY_API_KEY":"1234","CLOUDINARY_API_SECRET":"fixturesecret"}),("cloud","1234","fixturesecret"))
   self.assertIsNone(m.cloud_values({"apiKey":"1234"}))

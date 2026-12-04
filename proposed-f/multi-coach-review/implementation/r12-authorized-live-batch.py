@@ -31,6 +31,11 @@ def objects(o):
     elif isinstance(o,list):
         for v in o:yield from objects(v)
 def saved_password(data,email,role,role_only=False):
+    # Dedicated second-pair DPAPI file may contain exactly two role-to-password
+    # strings, without email metadata. Only accept this shape for pair B.
+    # Fresh Firebase sign-in must still return the independently pinned UID.
+    if role_only and role in ("coach","client") and isinstance(data,dict) and set(data)=={"coach","client"} and all(isinstance(v,str) and 0<len(v)<=1024 for v in data.values()):
+        return data[role]
     found=[]
     for obj in objects(data):
         for prefix in ("",role):
@@ -175,6 +180,7 @@ def main():
         actor=actors[name];role=actor["role"]
         password=saved_password(first,actor["email"],role) or saved_password(second,actor["email"],role,role_only=name.endswith("B"))
         if password is None:
+            need(not name.endswith("B"),"Saved second-pair credential structure still unrecognized for "+name+"; no rules activated")
             need(sys.stdin.isatty(),"Use local interactive PowerShell for masked credential input")
             password=getpass.getpass("Enter existing "+name+" synthetic password (masked): ")
         need(bool(password),"Missing synthetic password")
