@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Syntax and isolated fixture tests only (no provider credentials)
         run: |
           python3 -m py_compile proposed-f/multi-coach-review/implementation/r12-authorized-live-batch.py

@@ -32,6 +32,14 @@ class Test(unittest.TestCase):
    self.assertEqual(m.verify_retry(p,v),"old")
    (p/"attempt-sync.json").write_text("{}")
    with self.assertRaises(m.Blocked):m.verify_retry(p,v)
+ def test_corrected_read_source(self):
+  import subprocess,hashlib
+  raw=subprocess.check_output(["git","show",m.SOURCE+":proposed-f/multi-coach-review/implementation/r12-live-firebase-read-operator.mjs"])
+  out=m.corrected_read_source(raw)
+  self.assertNotIn("https://firebase.googleapis.com/v1/projects/",out)
+  self.assertEqual(out.count("https://firebaserules.googleapis.com/v1/projects/"),2)
+  self.assertEqual(out,raw.decode("utf8").replace("https://firebase.googleapis.com/v1/projects/","https://firebaserules.googleapis.com/v1/projects/",1))
+  with self.assertRaises(m.Blocked):m.corrected_read_source(raw+b" ")
  def test_cloud(self):
   self.assertEqual(m.cloud_values({"CLOUDINARY_CLOUD_NAME":"cloud","CLOUDINARY_API_KEY":"1234","CLOUDINARY_API_SECRET":"fixturesecret"}),("cloud","1234","fixturesecret"))
   self.assertIsNone(m.cloud_values({"apiKey":"1234"}))

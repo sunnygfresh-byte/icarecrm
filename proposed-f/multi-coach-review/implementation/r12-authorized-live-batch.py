@@ -149,6 +149,26 @@ def verify_retry(review,m):
     for n in ("attempt-sync.json","attempt-media.json","live-firebase-read-evidence.json","live-firebase-sync-evidence.json","live-media-evidence.json","live-browser-evidence.json","authorized-live-summary.HOLD.json"):
         need(not (review/n).exists(),"A later gate or write attempt exists; reconcile manually")
     return j["previousRuleset"]
+def corrected_read_source(raw):
+    need(hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()=="5af5ddfed6d9d398d54bab887c0332f08242e29c","Pinned read operator source differs")
+    text=raw.decode("utf8")
+    wrong="https://firebase.googleapis.com/v1/projects/"
+    right="https://firebaserules.googleapis.com/v1/projects/"
+    need(text.count(wrong)==1,"Unexpected final rules API anchor")
+    return text.replace(wrong,right,1)
+def recover_existing_candidate(batch,manifest,old):
+    # Every retained attempt must have clean recovery and no later write gate.
+    candidates=set()
+    for journal in batch.glob("r12-scoped-*/review/authorized-live-attempt.HOLD.json"):
+        folder=journal.parent
+        need(verify_retry(folder,manifest)==old,"Prior attempt recovery baseline differs")
+        marker=folder/"authorized-ruleset-created.HOLD.json"
+        if marker.exists():
+            j=read(journal);v=read(marker)
+            need(v["attempt"]==j["attempt"] and v["sha256"]==RULES and re.fullmatch(r"projects/icare-beta-v4/rulesets/[A-Za-z0-9_-]+",v["ruleset"]),"Prior immutable ruleset marker mismatch")
+            candidates.add(v["ruleset"])
+    need(len(candidates)==1,"Expected one previously verified candidate ruleset; do not create another")
+    return next(iter(candidates))
 def safe_gate_diagnostic(raw):
     # Do not print raw child output: only a fixed vocabulary from reviewed tests.
     text=raw.decode("utf8",errors="replace")
@@ -238,6 +258,15 @@ def main():
         need(op.master.package.verify_review(new_review)==m,"Retry archive mismatch")
         review=new_review;journal=review/"authorized-live-attempt.HOLD.json"
         print("Preserved prior recovery evidence. New private retry folder: "+str(review),flush=True)
+    # Reuse the already-created immutable ruleset, never create a duplicate on retry.
+    existing=None
+    if previous_retry is not None:
+        existing=recover_existing_candidate(batch,m,old)
+        need(sha(ruleset(existing)["content"].encode())==RULES,"Previously created ruleset content differs")
+        print("PASS: previously created immutable candidate ruleset verified for reuse.",flush=True)
+    raw_read=subprocess.check_output(["git","show",SOURCE+":proposed-f/multi-coach-review/implementation/r12-live-firebase-read-operator.mjs"],cwd=root)
+    corrected_read=corrected_read_source(raw_read)
+    print("PASS: exact read operator verified; final release API endpoint corrected.",flush=True)
     # The previous ruleset is immutable and verified. Journal before the first mutation.
     need(active()==old,"Live rules changed since preflight")
     nonce=secrets.token_hex(12)
@@ -257,32 +286,47 @@ def main():
             if code in want:return
             time.sleep(2)
         raise Blocked("Firestore rule propagation not confirmed")
+    stage="candidate ruleset selection"
     try:
-        candidate=(review/"candidate.rules").read_bytes().decode("utf8")
-        _,v=admin(RULEBASE+"projects/"+PROJECT+"/rulesets","POST",{"source":{"files":[{"name":oldfile["name"],"content":candidate}]}})
-        new=v["name"];need(sha(ruleset(new)["content"].encode())==RULES,"Created ruleset content differs")
+        if existing:
+            new=existing
+        else:
+            candidate=(review/"candidate.rules").read_bytes().decode("utf8")
+            _,v=admin(RULEBASE+"projects/"+PROJECT+"/rulesets","POST",{"source":{"files":[{"name":oldfile["name"],"content":candidate}]}})
+            new=v["name"]
+        need(sha(ruleset(new)["content"].encode())==RULES,"Selected ruleset content differs")
         private(review/"authorized-ruleset-created.HOLD.json",{"ruleset":new,"sha256":RULES,"attempt":nonce})
+        stage="registry empty check"
         need(active()==old,"Concurrent rules change")
         _,registry=admin(DB+"/"+REG[:-1]+"?pageSize=1")
         need(not registry.get("documents"),"Registry no longer empty")
+        stage="create scoped registry"
         registry_attempted=True
         commit([{"update":{"name":reg_name(t),"fields":{"enabled":{"booleanValue":True},"acceptanceRun":{"stringValue":nonce},"candidateRulesSHA256":{"stringValue":RULES}}},"currentDocument":{"exists":False}} for t in TENANTS])
         for t in TENANTS:
             _,doc=admin(DB+"/"+reg_path(t));need(doc["fields"]["acceptanceRun"]["stringValue"]==nonce and doc["fields"]["enabled"]["booleanValue"] is True,"Registry create verification failed")
         need(active()==old,"Concurrent rules change before activation")
+        stage="activate verified scoped ruleset"
         patch(new);need(active()==new,"Candidate is not active")
+        stage="wait for scoped rule propagation"
         ensure_propagation(tokens,(200,404))
         print("4/6 PASS: scoped rules activated, exactly two registered test tenants.",flush=True)
         env=dict(os.environ);env["ICARE_PYTHON"]=sys.executable
         env.update(dict(zip(("CLOUDINARY_CLOUD_NAME","CLOUDINARY_API_KEY","CLOUDINARY_API_SECRET"),c)))
         for gate in GATES:
+            stage=gate+" acceptance"
             need(active()==new,"Concurrent rules change during acceptance")
             print("5/6 Running "+gate+" acceptance...",flush=True)
             payload={"coach":{"email":actors["coachA"]["email"],"password":passwords["coachA"]},"client":{"email":actors["clientA"]["email"],"password":passwords["clientA"]},"clientId":actors["clientA"]["cid"]} if gate=="browser" else signin()
             if gate in ("sync","media"):private(review/("attempt-"+gate+".json"),{"sourceCommit":SOURCE,"archiveSHA256":m["archiveSHA256"],"candidateRulesSHA256":RULES,"gate":gate,"status":"ATTEMPTED; reconcile before retry"})
             command=[sys.executable,str(impl/"r12-master-operator.py"),"verify-"+gate,"--offline-evidence",str(offline),"--review-dir",str(review)]
             if gate=="browser":command+=["--public-config",str(config)]
-            r=subprocess.run(command,cwd=root,env=env,input=json.dumps(payload).encode(),capture_output=True,timeout=3600)
+            # Only the read-only test driver changes. Candidate archive, rules,
+            # domain module and tracked checkout remain exact. Node evaluates
+            # the reviewed source with its original relative imports.
+            if gate=="firebase":
+                command=["node","--input-type=module","-e",corrected_read,"r12-read-operator","VERIFY-R12-DEDICATED-SYNTHETIC-READS",str(review)]
+            r=subprocess.run(command,cwd=impl if gate=="firebase" else root,env=env,input=json.dumps(payload).encode(),capture_output=True,timeout=3600)
             del payload
             if r.returncode!=0:
                 diagnostic=safe_gate_diagnostic(r.stderr) if gate=="firebase" else "No recognized safe child diagnostic"
@@ -291,6 +335,9 @@ def main():
                 raise Blocked(gate+" acceptance blocked; no raw provider or credential output retained")
             op.validate_gate(gate,review/op.FILES[gate],m);passed.append(gate)
             print("PASS: "+gate+" exact-candidate evidence.",flush=True)
+    except BaseException as exc:
+        print("Stopped at: "+stage+" ("+type(exc).__name__+").",flush=True)
+        raise
     finally:
         print("6/6 Restoring verified previous rules and removing only this run's registry entries...",flush=True)
         try:
