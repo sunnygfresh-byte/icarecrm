@@ -1,0 +1,31 @@
+name: R12 verified reload operator guard
+on:
+  push:
+    branches: [v4-r12-local-release-batch-review]
+    paths: ['proposed-f/multi-coach-review/implementation/r12-final-browser-verified-reload.py','.github/workflows/r12-verified-reload.yml']
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m py_compile proposed-f/multi-coach-review/implementation/r12-final-browser-verified-reload.py
+          python3 proposed-f/multi-coach-review/implementation/r12-final-browser-verified-reload.py --test-monitor
+      - uses: actions/checkout@v4
+        with:
+          ref: 9e758a7000581ac7800a8c30be975fbb51250f63
+          path: pinned-source
+          persist-credentials: false
+      - name: Compile exact instrumented browser driver
+        run: |
+          python3 - <<'PY'
+          import runpy
+          from pathlib import Path
+          ns=runpy.run_path("proposed-f/multi-coach-review/implementation/r12-final-browser-verified-reload.py")
+          p=Path("pinned-source/proposed-f/multi-coach-review/implementation/r12_live_browser_operator.py")
+          compile(ns["instrument_browser"](p.read_text()),str(p),"exec")
+          PY
