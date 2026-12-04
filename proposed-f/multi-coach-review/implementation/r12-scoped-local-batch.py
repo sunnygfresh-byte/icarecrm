@@ -17,8 +17,9 @@ SCOPE_HELPER="""\n  function r12AcceptanceEnabled() {
 def need(x,message):
     if not x:raise RuntimeError(message)
 def sha(data):return hashlib.sha256(data).hexdigest()
-def exact(s,a,b):
-    need(s.count(a)==1,"Unexpected rule transformation anchor")
+def exact(s,a,b,label="reviewed rule section"):
+    count=s.count(a)
+    need(count==1,"Unexpected rule transformation anchor: "+label+" (count "+str(count)+")")
     return s.replace(a,b,1)
 def read(p):return p.read_bytes().decode("utf8")
 def write(p,data):
@@ -35,10 +36,14 @@ def components(impl):
 def derive(previous,fragment,helpers):
     need(previous.count(TENANT)==1 and REGISTRY not in previous and "r12Managed(" not in previous and "privateMediaConsent" not in previous,"Prior rules already contain or lack expected boundary")
     # Reproduce the two pinned build-stage transformations, no other diff accepted.
-    candidate=exact(previous,"  match /clients/{cid}/permissions/current {",fragment+"  match /clients/{cid}/permissions/current {")
-    idx=candidate.index(TENANT)
-    prefix,tail=candidate[:idx],candidate[idx:]
-    tail=exact(tail,"  match /clients/{cid}/programs/",helpers+"  match /clients/{cid}/programs/")
+    # The real Firebase rules also contain an older workspace namespace.
+    # Only the unique multi-tenant section is eligible for modification.
+    idx=previous.index(TENANT)
+    prefix,tail=previous[:idx],previous[idx:]
+    anchor="  match /clients/{cid}/permissions/current {"
+    need(previous.rfind(anchor)>=idx,"Original build did not target the multi-tenant section")
+    tail=exact(tail,anchor,fragment+anchor,"multi-tenant permissions")
+    tail=exact(tail,"  match /clients/{cid}/programs/",helpers+"  match /clients/{cid}/programs/","multi-tenant programs helper insertion")
     for group,param in (("programs","assignmentId"),("workouts","workoutId"),("calendar","eventId")):
         head="match /clients/{cid}/"+group+"/{"+param+"} {"
         m=re.search("("+re.escape(head)+r"[^}]*?)allow create, update: if coach\(\);",tail)
@@ -47,21 +52,28 @@ def derive(previous,fragment,helpers):
         tail=exact(tail,m[0],m[1]+"allow create: if coach() && r12Create(cid,"+cal+");\n   allow update: if coach() && r12Update(cid,"+cal+");")
     return prefix+tail
 def scoped(previous,candidate,fragment,helpers):
-    need(derive(previous,fragment,helpers)==candidate,"Actual candidate differs from the two reviewed transformations; no scope derivation")
-    consent=exact(fragment,"allow get: if supported()","allow get: if r12AcceptanceEnabled() && supported()")
-    consent=exact(consent,"allow create, update: if supported()","allow create, update: if r12AcceptanceEnabled() && supported()")
-    result=exact(candidate,fragment,consent)
-    result=exact(result,TENANT,REGISTRY_RULE+TENANT+SCOPE_HELPER)
+    reconstructed=derive(previous,fragment,helpers)
+    if reconstructed!=candidate:
+        offset=next((i for i,(a,b) in enumerate(zip(reconstructed,candidate)) if a!=b),min(len(reconstructed),len(candidate)))
+        raise RuntimeError("Actual candidate differs from reviewed transformations at character "+str(offset)+"; no scope derivation")
+    consent=exact(fragment,"allow get: if supported()","allow get: if r12AcceptanceEnabled() && supported()","consent read")
+    consent=exact(consent,"allow create, update: if supported()","allow create, update: if r12AcceptanceEnabled() && supported()","consent write")
+    idx=candidate.index(TENANT)
+    prefix,result=candidate[:idx],candidate[idx:]
+    result=exact(result,fragment,consent,"multi-tenant consent fragment")
+    result=exact(result,TENANT,TENANT+SCOPE_HELPER,"multi-tenant scope helper")
     for group,cal in (("programs","false"),("workouts","false"),("calendar","true")):
         # Use exact anchored collection blocks (programs and workouts share expressions).
-        start=result.index("match /clients/{cid}/"+group+"/")
+        anchor="match /clients/{cid}/"+group+"/"
+        need(result.count(anchor)==1,"Unexpected multi-tenant "+group+" section count")
+        start=result.index(anchor)
         end=result.index("\n  match /",start)
         block=result[start:end]
         for op in ("Create","Update"):
             a="coach() && r12"+op+"(cid,"+cal+")"
-            block=exact(block,a,"coach() && (!r12AcceptanceEnabled() || r12"+op+"(cid,"+cal+"))")
+            block=exact(block,a,"coach() && (!r12AcceptanceEnabled() || r12"+op+"(cid,"+cal+"))",group+" "+op+" policy")
         result=result[:start]+block+result[end:]
-    return result
+    return prefix+REGISTRY_RULE+result
 def exercise(impl,package,work,previous,new,helper):
     env=helper.isolated_npm_config(work,helper.clean_env())
     cli=package/"node_modules/firebase-tools/lib/bin/firebase.js"
@@ -104,7 +116,18 @@ def fixture():
     impl=HERE; package=HERE.parents[1]
     previous=subprocess.check_output(["node","--input-type=module","-e","import {multiCoachRules} from './multi-coach-review/rules.mjs';process.stdout.write(await multiCoachRules());"],cwd=package).decode()
     fragment,helpers=components(impl)
-    candidate=derive(previous,fragment,helpers);new=scoped(previous,candidate,fragment,helpers)
+    # Match the actual legacy + multi-tenant structure; preserve legacy bytes.
+    legacy=read(package/"production-candidate/firestore-v4.rules.fragment").replace("__V4_REVIEWED_COACH_UID__","legacy-fixture-coach")
+    need(TENANT not in legacy,"Unexpected legacy fixture tenant scope")
+    idx=previous.index(TENANT)
+    previous=previous[:idx]+"  "+legacy+"\n"+previous[idx:]
+    idx=previous.index(TENANT)
+    prefix=previous[:idx]
+    candidate=derive(previous,fragment,helpers)
+    need(candidate[:candidate.index(TENANT)]==prefix,"Legacy source was modified")
+    new=scoped(previous,candidate,fragment,helpers)
+    need(new[:new.index(TENANT)]==prefix+REGISTRY_RULE,"Legacy scope was modified")
+    need(new.count("r12AcceptanceEnabled()")==9,"Unexpected scoped policy count")
     try:scoped(previous,candidate+"\n// unexpected",fragment,helpers)
     except RuntimeError:pass
     else:raise RuntimeError("Unexpected candidate diff accepted")
