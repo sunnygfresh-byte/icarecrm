@@ -13,6 +13,7 @@ env:
   R12_SUPPLEMENTAL_SOURCE: '70aa983ac49be0263c7fd85b927c0c2c1f724d1a'
   R12_PRIOR_SHA: '2fafb6367ff9eebca54ab43a2c064498dbae1c7d3657be7cc239f46878901707'
   R12_PRIOR_RULES: 'f7834c74dd6a22ca2d103ae03a39726c4b6b14bfdb21dc47abfc8ed67de56efd'
+  R12_OFFLINE_BASE_RULES: '5a1532d439e3bc1fd1fe2f8bf1dbd244404ce924a6747f304372636d05def99a'
 jobs:
   evidence-provenance:
     runs-on: ubuntu-24.04
@@ -94,7 +95,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify pinned rollback inputs without deployment
+      - name: Verify pinned prior archive and distinct offline rules baseline
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -113,8 +114,11 @@ jobs:
           import assert from 'node:assert/strict';
           import {createHash} from 'node:crypto';
           import {multiCoachRules} from './proposed-f/multi-coach-review/rules.mjs';
-          assert.equal(createHash('sha256').update(await multiCoachRules()).digest('hex'),process.env.R12_PRIOR_RULES);
-          console.log('PASS: reproducible previous rules match pinned hash; active rules not queried');
+          const generated=createHash('sha256').update(await multiCoachRules()).digest('hex');
+          assert.equal(generated,process.env.R12_OFFLINE_BASE_RULES);
+          assert.notEqual(generated,process.env.R12_PRIOR_RULES,'Distinct baseline pins unexpectedly equal; reconcile');
+          console.log('PASS: offline rules source matches its own pinned baseline. It is NOT the live rollback snapshot.');
+          console.log('HOLD: independently acquire and verify exact prior live rules locally, then verify exact candidate rule compatibility and coordinated recovery.');
           NODE
   source-and-promotion-boundaries:
     runs-on: ubuntu-24.04
@@ -231,11 +235,11 @@ jobs:
           report={'scope':'offline/read-only release readiness; no actual candidate package or deployment','status':'HOLD','releaseEligible':False,
           'sourceCommit':e['R12_SOURCE'],'engineeringRun':int(e['R12_ENGINEERING_RUN']),'supplementalRun':int(e['R12_SUPPLEMENTAL_RUN']),
           'offlineEvidenceSHA256':'ad06ab6a166097683d703cea83eb29a61ea1537dd8c6acc3de70d0fe5d206435',
-          'priorArchiveSHA256':e['R12_PRIOR_SHA'],'previousRulesSHA256':e['R12_PRIOR_RULES'],'offlineCandidateRulesSHA256':e.get('RULES_HASH') or None,
-          'checks':{'provenance':e['EVIDENCE_RESULT'],'rollbackInputs':e['RECOVERY_RESULT'],'sourceBoundaries':e['BOUNDARY_RESULT'],'packagingGuards':e['PACKAGE_RESULT']},
+          'priorArchiveSHA256':e['R12_PRIOR_SHA'],'previousRulesSHA256':e['R12_PRIOR_RULES'],'offlineCandidateRulesSHA256':e.get('RULES_HASH') or None,'offlineBaseRulesSHA256':e['R12_OFFLINE_BASE_RULES'],'liveRollbackSnapshot':'PENDING private snapshot verification; not checked by CI','exactCandidateRulesCompatibility':'PENDING; offline and active baselines differ',
+          'checks':{'provenance':e['EVIDENCE_RESULT'],'priorArchiveAndOfflineRulesBaseline':e['RECOVERY_RESULT'],'sourceBoundaries':e['BOUNDARY_RESULT'],'packagingGuards':e['PACKAGE_RESULT']},
           'dependencyAudit':e.get('AUDIT_RESULT') or 'NOT_VERIFIED','ownerPolicy':e.get('POLICY_RESULT') or 'NOT_VERIFIED',
           'liveFirebase':'NOT VERIFIED FOR NEW ARCHIVE','liveMedia':'NOT VERIFIED FOR NEW ARCHIVE','nativeVisualParity':'PENDING','coordinatedLiveRecovery':'PENDING','credentialRetirement':'PENDING','ownerApproval':'NOT REQUESTED','deployment':'NOT EXECUTED',
-          'next':'Use exact engineering commit and verified CI evidence in the authorized local review-only packaging operator. No promotion of this record.'}
+          'next':'Acquire exact active rules snapshot privately and verify its original pin. Check generated candidate rules against actual candidate and review differences before authorized live testing. Use exact engineering commit and matching CI evidence. No promotion of this record.'}
           with open('r12-release-readiness.HOLD.json','w') as f:json.dump(report,f,indent=2);f.write('\n')
           print(json.dumps(report,indent=2))
           PY
