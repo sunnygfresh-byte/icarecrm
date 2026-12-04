@@ -14,6 +14,7 @@ import {connectMediaEvents} from './r12-media-events.mjs';
 import {connectViewport} from './r12-connected-viewport.mjs';
 import {connectReleaseModules} from './r12-release-modules.mjs';
 import {connectSessionGuards} from './r12-session-guards.mjs';
+import {connectSessionPresentation} from './r12-session-presentation.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 const archive=resolve(process.argv[2]);
 const digest=b=>createHash('sha256').update(b).digest('hex');
@@ -42,6 +43,7 @@ try{
  connectReleaseModules(candidate);
  connectSessionGuards(candidate);
  connectViewport(candidate);
+ connectSessionPresentation(candidate);
  const worker=readFileSync(join(here,'multi-media-worker.mjs'),'utf8').replace('__BETA_FIREBASE_WEB_KEY__','synthetic-offline-only');
  await build({stdin:{contents:worker,resolveDir:here,sourcefile:'multi-media-worker.mjs'},bundle:true,platform:'browser',format:'esm',outfile:join(candidate,'_worker.js')});
  for(const name of ['coach.js','client.js','_worker.js'])node('--check',join(candidate,name));
@@ -52,7 +54,7 @@ try{
  assert(readFileSync(join(candidate,'coach.js'),'utf8').includes('__icareScopedCoachCommunication'));
  assert.deepEqual(readdirSync(candidate).sort(),expected);
  // Run all independent regressions after a successful candidate build.
- for(const file of ['test-r12-client-native-browser.py','test-r12-media-browser.py','test-r12-dashboard-admin-browser.py','test-r12-cross-browser-media.py','test-r12-coach-editor-browser.py','test-r12-release-modules-browser.py','test-r12-connected-shell-matrix.py'])check(file,()=>run('python3',[join(here,file),candidate]));
+ for(const file of ['test-r12-client-native-browser.py','test-r12-media-browser.py','test-r12-dashboard-admin-browser.py','test-r12-cross-browser-media.py','test-r12-coach-editor-browser.py','test-r12-release-modules-browser.py','test-r12-connected-shell-matrix.py','test-r12-session-presentation.py'])check(file,()=>run('python3',[join(here,file),candidate]));
  check('PNG Worker',()=>node(join(here,'test-r12-media-access.mjs'),join(candidate,'_worker.js')));
  let pdf=readFileSync(join(here,'test-r12-media-access.mjs'),'utf8').replaceAll('client-photo','client-document').replaceAll('uploadPhotos','uploadDocuments').replaceAll('viewPhotos','viewResources').replaceAll('image/png','application/pdf').replaceAll("resource_type:'image'","resource_type:'raw'");
  pdf=pdf.replace('Uint8Array.from([137,80,78,71,13,10,26,10,1])','new TextEncoder().encode("%PDF-1.4\\nsynthetic")').replace("'icare-beta-v4-multi/tenant-a/client-1/client-document/'+hash","'icare-beta-v4-multi/tenant-a/client-1/client-document/'+hash+'.pdf'");

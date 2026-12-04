@@ -49,6 +49,7 @@ export function connectReleaseModules(directory){
     replacePage('home','calendar',local('r12-client-home.js'));
     replacePage('photos','nutrition',local('r12-client-media-page.js'));
     js=exact(js,"if(kind==='submitCheckin')input={...d,energy:Number(d.energy)};","if(kind==='submitCheckin')input={energy:Number(d.energy),reflection:typeof d.reflection==='string'?d.reflection:'',pain:new FormData(f).getAll('pain').filter(v=>typeof v==='string').join(', ')};");
+    js=exact(js,'</head>','<style id="r12-connected-client-home">.r12-connected-client-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,136px);align-items:center;gap:24px;padding:24px;border:1px solid #ad8d7a;border-radius:var(--radius-feature,24px);background:linear-gradient(110deg,#302522,#574035 52%,#745244);color:#fff8f2;min-height:192px;overflow-wrap:anywhere}.r12-connected-client-hero h2{font:italic 500 29px/1.1 Georgia,serif;color:inherit;margin:8px 0}.r12-connected-client-hero p,.r12-connected-client-hero small{color:inherit}.r12-connected-client-hero>span{text-align:center;font-size:12px}@media(max-width:480px){.r12-connected-client-hero{grid-template-columns:minmax(0,1fr);gap:8px;padding:16px;min-height:0}.r12-connected-client-hero>span{text-align:left}}</style></head>');
     data[key]=js;
    }
    return a+JSON.stringify(data).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c;

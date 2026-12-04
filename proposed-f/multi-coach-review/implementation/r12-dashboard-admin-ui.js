@@ -3,10 +3,17 @@ function dashboardSummary(data,root){
  const heading=node("div",undefined,"greeting");
  heading.append(node("h1","Coaching overview"),node("p",data.rows.profile?.[0]?.displayName||"Selected client"));
  root.append(heading);
+ // The approved hero uses hybrid layout and a rose-gold action. Its demo
+ // milestone gauge is not a valid measurement for an authenticated client.
+ const hero=node("section",undefined,"hero hybrid");
+ const intro=node("div");intro.append(node("div","Coach workspace · Momentum & Journey","eyebrow"),node("h2","Stronger clients. Stronger journeys."),node("p","Guide more clients to build strength, energy, and long-term wellness."));
+ const action=node("button","Review client programs →","hero-action");action.type="button";action.dataset.route="training";intro.append(action);
+ const summary=node("div",undefined,"hybrid-ring");summary.append(node("small","Selected client"),node("strong",data.rows.profile?.[0]?.program||"Program not confirmed"));
+ hero.append(intro,summary);root.append(hero);
  const metrics=node("div",undefined,"metrics");
  for(const item of dashboardMetrics(data.rows)){
-  const button=node("button",undefined,"metric");button.type="button";button.dataset.route=item.route;
-  const span=node("span");span.append(node("strong",item.label),node("b",item.value),node("small",item.caption));button.append(span);metrics.append(button);
+  const button=node("button",undefined,"metric");button.type="button";button.dataset.route=item.route;button.classList.add("stat-polished");
+  const span=node("span",undefined,"stat-bottom"),values=node("span",undefined,"stat-data");values.append(node("b",item.value),node("small",item.caption));span.append(values);button.append(node("strong",item.label),span);metrics.append(button);
  }
  root.append(metrics);
 }

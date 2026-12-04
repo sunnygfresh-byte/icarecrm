@@ -1,0 +1,7 @@
+# Isolated session and presentation repair
+
+Base 41982ac855a4744eee1239e3541dc732c5c20c2a (previous candidate remains immutable). Codex reported 504 authenticated routes pass under restored baseline rules; WebKit Coach reload storage error, WebKit Client reload untested, connected dashboard parity failed. The local screenshot gallery and precise exception stack were not available to this review.
+
+Changes: use Firebase SDK session storage then memory fallback, rather than IndexedDB-first, for same-tab reload. Browser-close persistence is intentionally not promised. No custom token storage or bypass. Restore Coach hybrid hero structure and home class; retain selected-client confirmed counts, not demo metrics. Add Client connected hero with approved copy and existing palette; correct Home highlight, remove review-only footer and hide comparison-only controls; retain theme/module selectors. This is partial visual repair, not certified parity. The independent screenshot review is still required. No changes to Firebase rules, Worker media behavior, deployment, or owner policy.
+
+CI checks exact staging anchors, existing offline matrix and test suites, and browser session-storage fixture. Live authenticated reload, scoped browser acceptance and updated exact-candidate evidence must be verified before release; prior evidence belongs to prior archive.
