@@ -17,6 +17,21 @@ class Test(unittest.TestCase):
   self.assertIsNone(m.saved_password({**d,"other":"fixture"},"test@example.test","coach",True))
   self.assertIsNone(m.saved_password({"coach":"fixture","client":""},"test@example.test","coach",True))
   self.assertIsNone(m.saved_password(d,"test@example.test","admin",True))
+ def test_safe_diagnostic(self):
+  self.assertEqual(m.safe_gate_diagnostic(b"arbitrary secret\nBLOCKED at synthetic record authorization profile (AssertionError)."),"synthetic record authorization profile (AssertionError)")
+  self.assertEqual(m.safe_gate_diagnostic(b"BLOCKED at random-secret (AssertionError)"),"No recognized safe child diagnostic")
+ def test_retry(self):
+  import tempfile,json
+  v={"sourceCommit":m.SOURCE,"candidateRulesSHA256":m.RULES,"archiveSHA256":"a"*64}
+  j={**v,"tenants":m.TENANTS,"attempt":"nonce","previousRuleset":"old","deployment":"NOT EXECUTED"}
+  r={**v,"attempt":"nonce","previousRuleset":"old","deployment":"NOT EXECUTED","releaseEligible":False,"rulesRestored":True,"registryClean":True,"passedGates":[]}
+  with tempfile.TemporaryDirectory() as folder:
+   p=Path(folder)
+   (p/"authorized-live-attempt.HOLD.json").write_text(json.dumps(j))
+   (p/"authorized-live-recovery.HOLD.json").write_text(json.dumps(r))
+   self.assertEqual(m.verify_retry(p,v),"old")
+   (p/"attempt-sync.json").write_text("{}")
+   with self.assertRaises(m.Blocked):m.verify_retry(p,v)
  def test_cloud(self):
   self.assertEqual(m.cloud_values({"CLOUDINARY_CLOUD_NAME":"cloud","CLOUDINARY_API_KEY":"1234","CLOUDINARY_API_SECRET":"fixturesecret"}),("cloud","1234","fixturesecret"))
   self.assertIsNone(m.cloud_values({"apiKey":"1234"}))

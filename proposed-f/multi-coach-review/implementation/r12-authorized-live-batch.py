@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Owner-local, exact-candidate live acceptance. No Pages deployment or release publication."""
-import argparse,base64,getpass,hashlib,importlib.util,json,os,re,secrets,subprocess,sys,time,urllib.request,urllib.error,urllib.parse
+import argparse,base64,getpass,hashlib,importlib.util,json,os,re,secrets,shutil,subprocess,sys,time,urllib.request,urllib.error,urllib.parse
 from pathlib import Path
 PROJECT="icare-beta-v4"
 SOURCE="41982ac855a4744eee1239e3541dc732c5c20c2a"
@@ -138,8 +138,27 @@ def valid_evidence(m,e,p):
         need(e[k]==m[k] and p[k]==m[k],"Evidence does not match exact candidate")
     need(e.get("releaseEligible") is False and len(e.get("suites",[]))==8 and all(s.get("status")=="PASS" and s.get("rulesSHA256")==RULES for s in e["suites"]),"Eight scoped suites required")
     need(p.get("selectedSyntheticTenants")==TENANTS and p.get("verifiedSyntheticAccounts")==4 and p.get("verifiedSyntheticTenants")==2 and p.get("registryEmpty") is True and p.get("missingPermissions")==[] and p.get("releaseEligible") is False,"Selected tenant preflight not complete")
+def verify_retry(review,m):
+    j=read(review/"authorized-live-attempt.HOLD.json")
+    r=read(review/"authorized-live-recovery.HOLD.json")
+    for k in ("sourceCommit","candidateRulesSHA256","archiveSHA256"):
+        need(j[k]==m[k] and r[k]==m[k],"Retry evidence belongs to another package")
+    need(j["tenants"]==TENANTS and j["attempt"]==r["attempt"] and j["previousRuleset"]==r["previousRuleset"],"Recovery journal mismatch")
+    need(r["rulesRestored"] is True and r["registryClean"] is True and r["passedGates"]==[],"Previous run did not stop at its first read gate with verified recovery")
+    need(j["deployment"]=="NOT EXECUTED" and r["deployment"]=="NOT EXECUTED" and r["releaseEligible"] is False,"Unexpected previous deployment claim")
+    for n in ("attempt-sync.json","attempt-media.json","live-firebase-read-evidence.json","live-firebase-sync-evidence.json","live-media-evidence.json","live-browser-evidence.json","authorized-live-summary.HOLD.json"):
+        need(not (review/n).exists(),"A later gate or write attempt exists; reconcile manually")
+    return j["previousRuleset"]
+def safe_gate_diagnostic(raw):
+    # Do not print raw child output: only a fixed vocabulary from reviewed tests.
+    text=raw.decode("utf8",errors="replace")
+    stages=("live environment preflight","synthetic account verification","identity and account isolation","recheck active candidate rules",*( "synthetic record authorization "+p for p in ("profile","contact","programs","workouts","calendar","trainingLogs","messages","checkins","checkinReviews","measurements","nutritionLogs","appointmentRequests","sharedNotes")))
+    for stage in stages:
+        for typ in ("AssertionError","TypeError","Error","SyntaxError","ReferenceError","AbortError","TimeoutError"):
+            if "BLOCKED at "+stage+" ("+typ+")" in text:return stage+" ("+typ+")"
+    return "No recognized safe child diagnostic"
 def main():
-    a=argparse.ArgumentParser();a.add_argument("--batch",type=Path,required=True);a.add_argument("--review",type=Path,required=True);a.add_argument("--execute-authorized-scoped-acceptance",action="store_true");a=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument("--batch",type=Path,required=True);a.add_argument("--review",type=Path,required=True);a.add_argument("--execute-authorized-scoped-acceptance",action="store_true");a.add_argument("--retry-after-read-failure",action="store_true");a=a.parse_args()
     need(a.execute_authorized_scoped_acceptance,"Explicit owner-authorized scoped acceptance required")
     need(os.name=="nt" and not os.getenv("FIRESTORE_EMULATOR_HOST") and not os.getenv("FIREBASE_AUTH_EMULATOR_HOST"),"Use authorized Windows live operator, not emulator")
     batch=a.batch.resolve();review=a.review.resolve();operator=batch.parent;root=batch/"source";package=root/"proposed-f";impl=package/"multi-coach-review/implementation"
@@ -156,7 +175,9 @@ def main():
     import zipfile
     with zipfile.ZipFile(review/"multi-coach-pages.REVIEW-ONLY.zip") as z:need(all(cfg[k].encode() in z.read("client.js") for k in ("apiKey","appId")),"Public config differs from packaged browser")
     journal=review/"authorized-live-attempt.HOLD.json"
-    need(not journal.exists() and not any((review/n).exists() for n in ("live-firebase-read-evidence.json","live-firebase-sync-evidence.json","live-media-evidence.json","live-browser-evidence.json")),"Previous attempt exists; reconcile before retry")
+    previous_retry=verify_retry(review,m) if a.retry_after_read_failure else None
+    if previous_retry is None:
+        need(not journal.exists() and not any((review/n).exists() for n in ("live-firebase-read-evidence.json","live-firebase-sync-evidence.json","live-media-evidence.json","live-browser-evidence.json")),"Previous attempt exists; reconcile before retry")
     print("1/6 PASS: exact approved scoped package and selected tenant evidence.",flush=True)
     def adc():return node_text(ADC,package).strip()
     def admin(url,method="GET",data=None,ok=(200,)):return request(url,method,adc(),data,ok=ok)
@@ -205,6 +226,18 @@ def main():
     _,pong=request("https://api.cloudinary.com/v1_1/"+c[0]+"/ping",basic=(c[1],c[2]))
     need(pong.get("status")=="ok","Cloudinary credential ping failed")
     print("3/6 PASS: four fresh synthetic sign-ins, replacement Cloudinary authentication, browser runtime.",flush=True)
+    # Retain the previous attempt and recovery journal unchanged. Retry in a new
+    # private evidence directory only after current baseline and credentials pass.
+    if previous_retry is not None:
+        need(old==previous_retry,"Previous restored ruleset identity changed")
+        new_parent=batch/("r12-scoped-retry-"+secrets.token_hex(6));new_parent.mkdir()
+        new_review=new_parent/"review";new_review.mkdir()
+        for n in ("release-review-manifest.json","candidate.rules","previous.rules","multi-coach-pages.REVIEW-ONLY.zip","scoped-rules-emulator-evidence.json","live-activation-prerequisites.HOLD.json"):
+            shutil.copyfile(review/n,new_review/n)
+        shutil.copyfile(review.parent/"prior-read-only-infrastructure-evidence.json",new_parent/"prior-read-only-infrastructure-evidence.json")
+        need(op.master.package.verify_review(new_review)==m,"Retry archive mismatch")
+        review=new_review;journal=review/"authorized-live-attempt.HOLD.json"
+        print("Preserved prior recovery evidence. New private retry folder: "+str(review),flush=True)
     # The previous ruleset is immutable and verified. Journal before the first mutation.
     need(active()==old,"Live rules changed since preflight")
     nonce=secrets.token_hex(12)
@@ -251,7 +284,11 @@ def main():
             if gate=="browser":command+=["--public-config",str(config)]
             r=subprocess.run(command,cwd=root,env=env,input=json.dumps(payload).encode(),capture_output=True,timeout=3600)
             del payload
-            need(r.returncode==0,gate+" acceptance blocked; no raw provider or credential output retained")
+            if r.returncode!=0:
+                diagnostic=safe_gate_diagnostic(r.stderr) if gate=="firebase" else "No recognized safe child diagnostic"
+                private(review/("blocked-"+gate+".HOLD.json"),{"gate":gate,"diagnostic":diagnostic,"sourceCommit":SOURCE,"candidateRulesSHA256":RULES,"releaseEligible":False})
+                print("Safe diagnostic: "+diagnostic,flush=True)
+                raise Blocked(gate+" acceptance blocked; no raw provider or credential output retained")
             op.validate_gate(gate,review/op.FILES[gate],m);passed.append(gate)
             print("PASS: "+gate+" exact-candidate evidence.",flush=True)
     finally:
