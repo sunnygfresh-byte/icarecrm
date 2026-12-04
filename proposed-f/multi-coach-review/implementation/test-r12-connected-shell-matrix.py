@@ -1,7 +1,7 @@
 """Actual staged shell/iframe layout matrix with synthetic read-only host.
 Not authenticated, not a pixel-exact visual comparison, never reaches a live service.
 """
-import sys
+import sys,os,hashlib
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 from r12_layout_snapshot import ROUTES,WIDTHS,EXPECTED_CASES,check_route
@@ -19,6 +19,29 @@ for i,line in enumerate(lines[:-1]):
 assert csp and "connect-src 'none'" in csp
 count=0
 failures=[]
+gallery=Path(os.environ["ICARE_VISUAL_GALLERY_PATH"]).resolve() if os.environ.get("ICARE_VISUAL_GALLERY_PATH") else None
+pairs=[]
+if gallery:
+ gallery.mkdir(parents=True,exist_ok=False)
+ reference=(root.parent/"reference"/"comparison.html").read_bytes()
+ design_hash=hashlib.sha256(reference).hexdigest()
+ assert design_hash=="c1ac059bc18d09c3b6b289356800b91320c7a07e403360def7b99d172bed4289"
+def capture_pair(refpage,page,role,width,mode,route):
+ height=1080 if width==1440 else 844
+ refpage.set_viewport_size({"width":width+100,"height":height+350})
+ refpage.locator("#device").select_option(f"{width},{height}")
+ refpage.locator("#mode").select_option(mode)
+ refpage.locator("#route").select_option(route)
+ refpage.wait_for_function("""()=>{const f=document.querySelector('#stage iframe');const d=f?.contentDocument;return d?.readyState==='complete'&&d.body?.innerText.trim().length>0&&d.fonts.status==='loaded'}""",timeout=15000)
+ # Allow the reference iframe onload route handler and initial layout to settle.
+ refpage.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+ key=f"{role}-{width}-{mode}-{route}"
+ before=gallery/(key+"-reference.png")
+ after=gallery/(key+"-candidate.png")
+ refpage.locator("#stage iframe").screenshot(path=str(before),animations="disabled",timeout=15000)
+ page.frame_locator("#portal").locator("#stage iframe").screenshot(path=str(after),animations="disabled",timeout=15000)
+ pairs.append({"role":role,"width":width,"theme":mode,"route":route,"reference":before.name,"candidate":after.name,"referenceSHA256":hashlib.sha256(before.read_bytes()).hexdigest(),"candidateSHA256":hashlib.sha256(after.read_bytes()).hexdigest()})
+
 with sync_playwright() as p:
  for engine in ("chromium","webkit"):
   browser=getattr(p,engine).launch()
@@ -37,6 +60,17 @@ with sync_playwright() as p:
     else:route.abort()
    page.route("**/*",serve)
    page.goto(origin+"/__offline_matrix__")
+   refpage=None
+   if gallery and engine=="chromium":
+    refpage=browser.new_page(viewport={"width":1540,"height":1430},service_workers="block")
+    def serve_reference(r):
+     if r.request.url==origin+"/__locked_reference__" and r.request.method=="GET":
+      r.fulfill(status=200,content_type="text/html",body=reference)
+     else:r.abort()
+    refpage.route("**/*",serve_reference)
+    refpage.goto(origin+"/__locked_reference__")
+    refpage.locator("#role").select_option(role)
+    refpage.locator("#actual").click()
    portal=page.frame_locator("#portal")
    frame=portal.frame_locator("#stage iframe")
    inner=frame if role=="coach" else frame.frame_locator("#mod")
@@ -48,12 +82,27 @@ with sync_playwright() as p:
       count+=1
       try:
        check_route(page,"#portal",role,route,mode,width,"synthetic-client")
+       if refpage is not None and width in (1440,390):capture_pair(refpage,page,role,width,mode,route)
       except Exception as exc:
        failures.append((engine,role,width,mode,route,type(exc).__name__,str(exc)[:350]))
      print("MATRIX",engine,role,width,mode,"checked",len(routes[role]),flush=True)
    if errors:failures.append((engine,role,"uncaught browser errors",errors[:5]))
+   if refpage is not None:refpage.close()
    page.close()
   browser.close()
 for failure in failures:print("FAIL",failure,flush=True)
 print("Connected synthetic shell matrix:",count,"route/theme/viewport checks;",len(failures),"failures",flush=True)
+if gallery:
+ expected={(r,w,m,k) for r in ROUTES for w in (1440,390) for m in ("light","dark") for k in ROUTES[r]}
+ actual={(x["role"],x["width"],x["theme"],x["route"]) for x in pairs}
+ complete=actual==expected and len(pairs)==len(expected)
+ manifest={"scope":"synthetic offline comparison only; independent authenticated parity not verified","sourceCommit":os.environ.get("GITHUB_SHA"),"designSHA256":design_hash,"candidateStaticSHA256":{n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in ("scoped-coach.html","approved-client.html","coach.js","client.js")},"complete":complete,"pairs":pairs,"visualParity":"PENDING INDEPENDENT REVIEW","releaseEligible":False}
+ (gallery/"gallery.json").write_text(json.dumps(manifest,indent=2),encoding="utf8")
+ # The gallery displays synthetic images only. It does not certify pixel parity.
+ html=['<!doctype html><meta charset="utf-8"><title>R12 comparison review</title><style>body{font:16px system-ui;margin:24px}section{margin:24px 0;border-top:1px solid #bbb;padding:16px 0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair img{width:100%;height:auto}figure{margin:0}figcaption{margin:8px 0}</style><h1>Revision 12 synthetic visual review</h1><p>Reference and connected candidate use different fictional records. Review design structure, not pixel equality. Independent authenticated parity remains pending.</p>']
+ for x in pairs:
+  html.append('<section><h2>'+x["role"]+' / '+x["route"]+' / '+str(x["width"])+' / '+x["theme"]+'</h2><div class="pair"><figure><figcaption>Locked reference</figcaption><img loading="lazy" src="'+x["reference"]+'"></figure><figure><figcaption>Connected synthetic candidate</figcaption><img loading="lazy" src="'+x["candidate"]+'"></figure></div></section>')
+ (gallery/"index.html").write_text("".join(html),encoding="utf8")
+ print("Synthetic visual gallery:",len(pairs),"of",len(expected),"comparison pairs; independent parity remains pending.",flush=True)
+ if not complete:failures.append(("visual gallery","incomplete",len(pairs),len(expected)))
 if failures or count!=EXPECTED_CASES:sys.exit(1)

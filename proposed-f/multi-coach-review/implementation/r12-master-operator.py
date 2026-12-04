@@ -42,6 +42,7 @@ def verify_browser_evidence(e,manifest):
  require(e.get("scope")=="authenticated synthetic browser routes using exact locally intercepted candidate assets; not hosted deployment or pixel parity","Unexpected browser evidence scope")
  require(all(e.get(k)==manifest[k] for k in ("sourceCommit","archiveSHA256","candidateRulesSHA256")),"Browser evidence belongs to another candidate")
  require(e.get("browserAcceptance")=="PASS" and e.get("assertions")==504 and e.get("releaseEligible") is False and e.get("deployment")=="NOT EXECUTED","Incomplete browser evidence")
+ require(e.get("sessionPersistence")=="PASS" and e.get("sameTabAuthenticatedReloads")==8 and e.get("signOutReloadChecks")==4,"Authenticated session reload and sign-out evidence missing")
 def main():
  p=argparse.ArgumentParser(description=__doc__)
  commands=p.add_subparsers(dest="action",required=True)

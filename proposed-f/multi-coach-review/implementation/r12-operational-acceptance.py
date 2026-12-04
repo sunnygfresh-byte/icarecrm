@@ -85,7 +85,7 @@ def main():
     common=["--offline-evidence",str(a.offline_evidence.resolve())]
     def invoke(action,extra,payload=None):
         # Never echo inputs, environment, raw child errors or token contents.
-        r=subprocess.run([sys.executable,str(HERE/"r12-master-operator.py"),action,*common,*extra],input=payload,stdout=subprocess.PIPE,stderr=subprocess.PIPE,cwd=master.ROOT)
+        r=subprocess.run([sys.executable,str(HERE/"r12-master-operator.py"),action,*common,*extra],input=payload,stdout=None if action=="verify-browser" else subprocess.PIPE,stderr=subprocess.PIPE,cwd=master.ROOT)
         need(r.returncode==0,action+" blocked; inspect locally without disclosing credentials")
     if a.action=="prepare":
         need(a.prior_zip is not None and a.public_config is not None,"Prior ZIP and public config required")
