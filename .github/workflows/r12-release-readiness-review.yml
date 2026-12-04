@@ -1,0 +1,247 @@
+name: R12 consolidated release readiness and recovery preflight
+on:
+  push:
+    branches: [v4-r12-release-readiness-review]
+    paths: ['.github/workflows/r12-release-readiness-review.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  R12_SOURCE: '41982ac855a4744eee1239e3541dc732c5c20c2a'
+  R12_ENGINEERING_RUN: '47387782899'
+  R12_SUPPLEMENTAL_RUN: '47387821962'
+  R12_SUPPLEMENTAL_SOURCE: '70aa983ac49be0263c7fd85b927c0c2c1f724d1a'
+  R12_PRIOR_SHA: '2fafb6367ff9eebca54ab43a2c064498dbae1c7d3657be7cc239f46878901707'
+  R12_PRIOR_RULES: 'f7834c74dd6a22ca2d103ae03a39726c4b6b14bfdb21dc47abfc8ed67de56efd'
+jobs:
+  evidence-provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      audit: ${{ steps.evidence.outputs.audit }}
+      candidate_rules_sha: ${{ steps.evidence.outputs.candidate_rules_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify green workflows and byte-identical retained evidence
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, importlib.util, io, json, os, pathlib, subprocess, tempfile, zipfile
+          root=pathlib.Path('proposed-f/multi-coach-review/implementation')
+          spec=importlib.util.spec_from_file_location('operational',root/'r12-operational-acceptance.py')
+          op=importlib.util.module_from_spec(spec);spec.loader.exec_module(op)
+          source=os.environ['R12_SOURCE'];run=int(os.environ['R12_ENGINEERING_RUN'])
+          supplemental=int(os.environ['R12_SUPPLEMENTAL_RUN'])
+          op.verify_ci(op.gh(f'actions/runs/{run}'),op.gh(f'actions/runs/{run}/jobs?per_page=100')['jobs'],source)
+          s=op.gh(f'actions/runs/{supplemental}')
+          assert s['head_sha']==os.environ['R12_SUPPLEMENTAL_SOURCE']
+          assert s['head_branch']=='v4-r12-supplemental-offline-review'
+          assert s['path'].split('@')[0]=='.github/workflows/r12-supplemental-offline-review.yml'
+          assert s['head_repository']['full_name']==op.REPO and s['event']=='push'
+          assert s['status']=='completed' and s['conclusion']=='success'
+          sj=op.gh(f'actions/runs/{supplemental}/jobs?per_page=100')['jobs']
+          assert len(sj)==3 and {j['name'] for j in sj}=={'source-boundary','responsive-stress','private-media-contract'}
+          assert all(j['status']=='completed' and j['conclusion']=='success' for j in sj)
+          items=op.gh(f'actions/runs/{run}/artifacts?per_page=100')['artifacts']
+          def artifact(name,pinned):
+              matches=[i for i in items if i['name']==name and not i['expired']]
+              assert len(matches)==1
+              meta=matches[0];assert meta['digest']=='sha256:'+pinned
+              assert 0<meta['size_in_bytes']<=10_000_000
+              raw=subprocess.check_output(['gh','api',f"repos/{op.REPO}/actions/artifacts/{meta['id']}/zip"])
+              assert len(raw)<=10_000_000 and hashlib.sha256(raw).hexdigest()==pinned
+              return meta,raw
+          meta,raw=artifact('r12-offline-evidence-'+source,'ad06ab6a166097683d703cea83eb29a61ea1537dd8c6acc3de70d0fe5d206435')
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              local=z.read('r12-offline-evidence.json')
+          review=op.verify_artifact_bytes(meta,raw,source,local)
+          with tempfile.TemporaryDirectory() as t:
+              p=pathlib.Path(t)/'evidence.json';p.write_bytes(local)
+              evidence=op.master.check_offline(p,source)
+              assert evidence['liveProvider']=='NOT TESTED' and evidence['deployment']=='NOT EXECUTED'
+              assert evidence['ownerApproval']=='NOT REQUESTED' and evidence['nativeFullParity']=='NOT VERIFIED'
+              assert len(evidence['rulesSHA256'])==64
+          _,diagraw=artifact('r12-regression-diagnostics-'+source,'804994d44ca5a6812f91f939dcfece749de88a1d18e81a0732cc4567124d7c6b')
+          with zipfile.ZipFile(io.BytesIO(diagraw)) as z:
+              assert z.namelist()==['r12-regression-diagnostics.json']
+              d=json.loads(z.read(z.namelist()[0]))
+          assert d['sourceCommit']==source and d['status']=='PASS' and d['failedSuites']==[] and d['releaseEligible'] is False
+          for modified,record in ((raw[:-1]+bytes([raw[-1]^1]),local),(raw,local+b' ')):
+              try:op.verify_artifact_bytes(meta,modified,source,record)
+              except ValueError:pass
+              else:raise AssertionError('Tampered evidence accepted')
+          audit=review['vulnerabilities']
+          audit_status='UNAVAILABLE'
+          if review['auditAvailable']:
+              audit_status='FINDINGS_REQUIRE_REVIEW' if audit['total'] else 'NO_REPORTED_FINDINGS'
+          print('PASS: five green jobs, both artifact digests, exact source, locked design and tamper rejection')
+          print('Dependency audit:',audit_status,json.dumps(audit,sort_keys=True))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('audit='+audit_status+'\n')
+              f.write('candidate_rules_sha='+evidence['rulesSHA256']+'\n')
+          PY
+  prior-archive-and-rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify pinned rollback inputs without deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download icare-beta-v4-multi-native-review --repo "$GITHUB_REPOSITORY" --pattern multi-coach-pages.zip
+          printf '%s  multi-coach-pages.zip\n' "$R12_PRIOR_SHA" | sha256sum --check
+          python3 - <<'PY'
+          import stat,zipfile
+          names=set('404.html _headers _routes.json _worker.js approved-client.html client.html client.js coach.html coach.js harness.css index.html scoped-coach.html'.split())
+          with zipfile.ZipFile('multi-coach-pages.zip') as z:
+              assert len(z.infolist())==len(names) and set(z.namelist())==names
+              assert all(not i.is_dir() and not stat.S_ISLNK(i.external_attr>>16) and 0<i.file_size<20_000_000 and not i.flag_bits&1 for i in z.infolist())
+              assert z.testzip() is None
+          print('PASS: pinned previous archive, inventory and CRC; not a live rollback test')
+          PY
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {multiCoachRules} from './proposed-f/multi-coach-review/rules.mjs';
+          assert.equal(createHash('sha256').update(await multiCoachRules()).digest('hex'),process.env.R12_PRIOR_RULES);
+          console.log('PASS: reproducible previous rules match pinned hash; active rules not queried');
+          NODE
+  source-and-promotion-boundaries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      policy: ${{ steps.policy.outputs.policy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact green source and promotion safety
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = '01d13c1e611214a2e3af635cd33dba755d4cdb4b'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/v4-r12-combined-engineering-review" --jq .commit.sha)" = "$R12_SOURCE"
+          python3 - <<'PY'
+          import json,os,subprocess
+          def git(*args):return subprocess.check_output(['git',*args],text=True).strip()
+          base=os.environ['R12_SOURCE'];supp=os.environ['R12_SUPPLEMENTAL_SOURCE']
+          assert git('diff','--name-only',base,'HEAD').splitlines()==['.github/workflows/r12-release-readiness-review.yml']
+          path='proposed-f/multi-coach-review/implementation/r12-connected-viewport.mjs'
+          assert git('rev-parse',base+':'+path)==git('rev-parse',supp+':'+path)=='8edef7e1f5b43ed66226f872b51577153accd84c'
+          marker='.github/icare-beta-v4-multi-promotion.json'
+          policy='.github/workflows/promote-multi-coach-beta.yml'
+          remote=subprocess.check_output(['gh','api','repos/'+os.environ['GITHUB_REPOSITORY']+'/branches/v4-multi-coach-beta-review','--jq','.commit.sha'],text=True).strip()
+          active=json.loads(git('show',remote+':'+marker))
+          assert active['target']=='icare-beta-v4-multi' and active['release']=='icare-beta-v4-multi-native-review' and active['sha256']==os.environ['R12_PRIOR_SHA']
+          promotion=git('show',remote+':'+policy)
+          for text in ('environment: icare-beta-v4-multi','can_admins_bypass == false','required_reviewers','deployment-branch-policies','synthetic-beta','rollback','v4-multi-coach-beta-review'):
+              assert text in promotion,text
+          print('PASS: production unchanged, identical tested layout source, stale promotion remains pinned and must not run')
+          PY
+      - name: Read current protected environment if permitted
+        id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os,subprocess,json
+          root='repos/'+os.environ['GITHUB_REPOSITORY']+'/environments/icare-beta-v4-multi'
+          def get(path):
+              p=subprocess.run(['gh','api',path],capture_output=True,text=True)
+              return json.loads(p.stdout) if p.returncode==0 else None
+          env=get(root);branches=get(root+'/deployment-branch-policies')
+          status='NOT_VERIFIED_TOKEN_SCOPE'
+          if env is not None and branches is not None:
+              required=[r for r in env.get('protection_rules',[]) if r.get('type')=='required_reviewers']
+              ok=(env.get('can_admins_bypass') is False and env.get('deployment_branch_policy',{}).get('custom_branch_policies') is True and len(required)==1 and required[0].get('prevent_self_review') is False and len(required[0].get('reviewers',[]))==1 and required[0]['reviewers'][0].get('type')=='User' and required[0]['reviewers'][0].get('reviewer',{}).get('login')=='sunnygfresh-byte' and branches.get('total_count')==1 and len(branches.get('branch_policies',[]))==1 and branches['branch_policies'][0].get('name')=='v4-multi-coach-beta-review' and branches['branch_policies'][0].get('type')=='branch')
+              status='PASS' if ok else 'FAIL'
+          print('Protected environment read-only policy:',status)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('policy='+status+'\n')
+          if status=='FAIL':raise SystemExit(1)
+          PY
+  package-and-operator-guards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise package and operator safeguards without provider credentials
+        run: |
+          cd proposed-f/multi-coach-review/implementation
+          python3 test-r12-review-package.py
+          python3 test-r12-master-operator.py
+          python3 test-r12-operational-acceptance.py
+          python3 test-r12-owner-review-dossier.py
+          python3 - <<'PY'
+          import importlib.util,pathlib,os,tempfile
+          spec=importlib.util.spec_from_file_location('operational',pathlib.Path('r12-operational-acceptance.py'))
+          op=importlib.util.module_from_spec(spec);spec.loader.exec_module(op)
+          master=op.master;pack=master.package
+          source=os.environ['R12_SOURCE']
+          with tempfile.TemporaryDirectory() as t:
+              p=pathlib.Path(t);pages=p/'pages';pages.mkdir()
+              for n in pack.NAMES:(pages/n).write_text('synthetic package rehearsal '+n,encoding='utf8')
+              a=p/'first.zip';b=p/'second.zip'
+              hashes=pack.archive_pages(pages,a)
+              assert hashes==pack.archive_pages(pages,b) and a.read_bytes()==b.read_bytes()
+              offline={'sourceCommit':source,'individualFileSHA256':hashes}
+              manifest={'sourceCommit':source,'pages':hashes.copy()}
+              master.check_candidate_files(offline,manifest)
+              for invalid in ({**manifest,'sourceCommit':'0'*40},{**manifest,'pages':{**hashes,'coach.js':'0'*64}}):
+                  try:master.check_candidate_files(offline,invalid)
+                  except ValueError:pass
+                  else:raise AssertionError('Mismatched candidate accepted')
+              for check in (master.check_live,master.verify_firebase_evidence,master.verify_sync_evidence,master.verify_browser_evidence):
+                  try:check({},manifest)
+                  except (ValueError,KeyError):pass
+                  else:raise AssertionError('Missing live evidence accepted')
+          print('PASS: deterministic synthetic package rehearsal, static byte checks and missing live evidence rejected')
+          PY
+  handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [evidence-provenance, prior-archive-and-rules, source-and-promotion-boundaries, package-and-operator-guards]
+    if: always()
+    steps:
+      - name: Create redacted HOLD release-readiness record
+        env:
+          EVIDENCE_RESULT: ${{ needs.evidence-provenance.result }}
+          RECOVERY_RESULT: ${{ needs.prior-archive-and-rules.result }}
+          BOUNDARY_RESULT: ${{ needs.source-and-promotion-boundaries.result }}
+          PACKAGE_RESULT: ${{ needs.package-and-operator-guards.result }}
+          AUDIT_RESULT: ${{ needs.evidence-provenance.outputs.audit }}
+          RULES_HASH: ${{ needs.evidence-provenance.outputs.candidate_rules_sha }}
+          POLICY_RESULT: ${{ needs.source-and-promotion-boundaries.outputs.policy }}
+        run: |
+          python3 - <<'PY'
+          import os,json
+          e=os.environ
+          report={'scope':'offline/read-only release readiness; no actual candidate package or deployment','status':'HOLD','releaseEligible':False,
+          'sourceCommit':e['R12_SOURCE'],'engineeringRun':int(e['R12_ENGINEERING_RUN']),'supplementalRun':int(e['R12_SUPPLEMENTAL_RUN']),
+          'offlineEvidenceSHA256':'ad06ab6a166097683d703cea83eb29a61ea1537dd8c6acc3de70d0fe5d206435',
+          'priorArchiveSHA256':e['R12_PRIOR_SHA'],'previousRulesSHA256':e['R12_PRIOR_RULES'],'offlineCandidateRulesSHA256':e.get('RULES_HASH') or None,
+          'checks':{'provenance':e['EVIDENCE_RESULT'],'rollbackInputs':e['RECOVERY_RESULT'],'sourceBoundaries':e['BOUNDARY_RESULT'],'packagingGuards':e['PACKAGE_RESULT']},
+          'dependencyAudit':e.get('AUDIT_RESULT') or 'NOT_VERIFIED','ownerPolicy':e.get('POLICY_RESULT') or 'NOT_VERIFIED',
+          'liveFirebase':'NOT VERIFIED FOR NEW ARCHIVE','liveMedia':'NOT VERIFIED FOR NEW ARCHIVE','nativeVisualParity':'PENDING','coordinatedLiveRecovery':'PENDING','credentialRetirement':'PENDING','ownerApproval':'NOT REQUESTED','deployment':'NOT EXECUTED',
+          'next':'Use exact engineering commit and verified CI evidence in the authorized local review-only packaging operator. No promotion of this record.'}
+          with open('r12-release-readiness.HOLD.json','w') as f:json.dump(report,f,indent=2);f.write('\n')
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r12-release-readiness-HOLD
+          path: r12-release-readiness.HOLD.json
+          retention-days: 7
+          if-no-files-found: error
