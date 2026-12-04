@@ -1,0 +1,21 @@
+name: R12 authorized live operator safety checks
+on:
+  push:
+    branches: [v4-r12-local-release-batch-review]
+    paths:
+      - 'proposed-f/multi-coach-review/implementation/r12-authorized-live-batch.py'
+      - 'proposed-f/multi-coach-review/implementation/test-r12-authorized-live-batch.py'
+      - '.github/workflows/r12-authorized-live-operator-review.yml'
+permissions:
+  contents: read
+jobs:
+  offline-operator-guards:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Syntax and isolated fixture tests only (no provider credentials)
+        run: |
+          python3 -m py_compile proposed-f/multi-coach-review/implementation/r12-authorized-live-batch.py
+          python3 proposed-f/multi-coach-review/implementation/test-r12-authorized-live-batch.py

@@ -1,0 +1,23 @@
+import importlib.util,unittest
+from pathlib import Path
+s=importlib.util.spec_from_file_location("batch",Path(__file__).with_name("r12-authorized-live-batch.py"));m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+class Test(unittest.TestCase):
+ def test_password_exact(self):
+  d={"coach":{"email":"test@example.test","password":"fixture"},"client":{"email":"other@example.test","password":"other"}}
+  self.assertEqual(m.saved_password(d,"test@example.test","coach"),"fixture")
+  self.assertIsNone(m.saved_password(d,"unknown@example.test","coach"))
+  self.assertIsNone(m.saved_password(d,"unknown@example.test","coach",True))
+  self.assertEqual(m.saved_password({"coachPassword":"fixture"},"test@example.test","coach",True),"fixture")
+  self.assertIsNone(m.saved_password({"coachPassword":"fixture"},"test@example.test","coach"))
+ def test_cloud(self):
+  self.assertEqual(m.cloud_values({"CLOUDINARY_CLOUD_NAME":"cloud","CLOUDINARY_API_KEY":"1234","CLOUDINARY_API_SECRET":"fixturesecret"}),("cloud","1234","fixturesecret"))
+  self.assertIsNone(m.cloud_values({"apiKey":"1234"}))
+ def test_evidence(self):
+  v={"sourceCommit":m.SOURCE,"candidateRulesSHA256":m.RULES,"archiveSHA256":"a"*64,"previousRulesSHA256":"b"*64}
+  manifest={**v,"targetProject":m.PROJECT,"status":"HOLD","releaseEligible":False}
+  e={**v,"releaseEligible":False,"suites":[{"status":"PASS","rulesSHA256":m.RULES}]*8}
+  p={**v,"selectedSyntheticTenants":m.TENANTS,"verifiedSyntheticAccounts":4,"verifiedSyntheticTenants":2,"registryEmpty":True,"missingPermissions":[],"releaseEligible":False}
+  m.valid_evidence(manifest,e,p)
+  for bad in [{**p,"selectedSyntheticTenants":["other","other"]},{**p,"missingPermissions":["upload"]},{**p,"candidateRulesSHA256":"x"}]:
+   with self.assertRaises(m.Blocked):m.valid_evidence(manifest,e,bad)
+if __name__=="__main__":unittest.main()
