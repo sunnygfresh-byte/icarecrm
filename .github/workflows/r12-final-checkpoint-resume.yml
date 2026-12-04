@@ -1,0 +1,15 @@
+name: R12 checkpoint resume guard
+on:
+  push:
+    branches: [v4-r12-local-release-batch-review]
+    paths: ['proposed-f/multi-coach-review/implementation/r12-final-checkpoint-resume.py','.github/workflows/r12-final-checkpoint-resume.yml']
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m py_compile proposed-f/multi-coach-review/implementation/r12-final-checkpoint-resume.py
