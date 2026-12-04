@@ -1,0 +1,17 @@
+name: R12 browser-only recovery and navigation classification guard
+on:
+  push:
+    branches: [v4-r12-local-release-batch-review]
+    paths: ['proposed-f/multi-coach-review/implementation/r12-final-browser-only.py','.github/workflows/r12-final-browser-only.yml']
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m py_compile proposed-f/multi-coach-review/implementation/r12-final-browser-only.py
+          python3 proposed-f/multi-coach-review/implementation/r12-final-browser-only.py --test-monitor
