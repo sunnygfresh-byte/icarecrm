@@ -1,0 +1,37 @@
+name: R12 scoped candidate and compatibility acceptance
+on:
+  push:
+    branches: [v4-r12-local-release-batch-review]
+    paths:
+      - 'proposed-f/multi-coach-review/implementation/r12-scoped-local-batch.py'
+      - 'proposed-f/multi-coach-review/implementation/test-r12-scoped-compatibility.cjs'
+      - '.github/workflows/r12-scoped-local-review.yml'
+permissions:
+  contents: read
+jobs:
+  scope-and-legacy-compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm install --no-audit --no-fund
+        working-directory: proposed-f
+      - name: Compare generated rules fixture before, scoped and restored; seven candidate suites
+        run: |
+          python3 -m py_compile proposed-f/multi-coach-review/implementation/r12-scoped-local-batch.py
+          node --check proposed-f/multi-coach-review/implementation/test-r12-scoped-compatibility.cjs
+          python3 proposed-f/multi-coach-review/implementation/r12-scoped-local-batch.py --fixture
+      - name: Confirm no production change
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = '01d13c1e611214a2e3af635cd33dba755d4cdb4b'
