@@ -27,5 +27,6 @@ jobs:
           from pathlib import Path
           ns=runpy.run_path("proposed-f/multi-coach-review/implementation/r12-final-browser-verified-reload.py")
           p=Path("pinned-source/proposed-f/multi-coach-review/implementation/r12_live_browser_operator.py")
-          compile(ns["instrument_browser"](p.read_text()),str(p),"exec")
+          for baseline in (False, True):
+              compile(ns["instrument_browser"](p.read_text(),baseline=baseline),str(p),"exec")
           PY

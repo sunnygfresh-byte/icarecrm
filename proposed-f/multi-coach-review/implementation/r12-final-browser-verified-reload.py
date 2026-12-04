@@ -128,7 +128,7 @@ class ReloadMonitor:
         self.committed=False;self.fresh_requests.clear();self.fresh_responses=0
         try:self.page.reload(wait_until="domcontentloaded",timeout=30000)
         finally:self.reloading=False
-def instrument_browser(source):
+def instrument_browser(source,baseline=False):
     def replace(a,b,count=1):
         nonlocal source
         need(source.count(a)==count,"Pinned browser driver anchor changed")
@@ -144,6 +144,15 @@ def instrument_browser(source):
     replace("shell=reload_verified_portal(page,role,cid)","shell=reload_verified_portal(page,role,cid,monitor)")
     replace("                        check_signed_out(page,role)","                        check_signed_out(page,role,monitor)")
     replace('    fd=os.open(folder/"live-browser-evidence.json",','    evidence["webkitOutgoingListenWarnings"]=len(observations)\n    evidence["unexpectedPageErrors"]=0\n    evidence["runtimeErrorEvents"]=0\n    evidence["freshFirestoreReloadChecks"]=fresh_reload_checks\n    evidence["navigationWarningPolicy"]="exact old Listen SID during reload only, including native split error; all other page errors and actual runtime events fail"\n    fd=os.open(folder/"live-browser-evidence.json",')
+    if baseline:
+        # Only a two-portal WebKit smoke test against restored rules.
+        # No scoped activation, no candidate receipt, no gallery.
+        replace('==manifest["candidateRulesSHA256"]','==manifest["previousRulesSHA256"]')
+        replace('        for engine in ("webkit","chromium"):', '        for engine in ("webkit",):')
+        replace("                        for width in WIDTHS:","                        for width in (1440,):")
+        replace("                                for route in ROUTES[role]:",'                                for route in ("home",):')
+        replace("    need(count==EXPECTED_CASES and reloads==8 and signouts==4 and fresh_reload_checks==8)","    need(count==4 and reloads==2 and signouts==2 and fresh_reload_checks==2)")
+        replace('    fd=os.open(folder/"live-browser-evidence.json",os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n    with os.fdopen(fd,"w") as f:json.dump(evidence,f,indent=2);f.write("\\n")\n    print("PASS: 504 route checks, eight authenticated same-tab reloads and four sign-out/reload checks. HOLD.")','    print("PASS: restored-rules WebKit smoke test, both portals; no candidate acceptance evidence written.",flush=True)')
     return source
 def monitor_tests():
     base="https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel?VER=8&database=projects%2Ficare-beta-v4%2Fdatabases%2F%28default%29&SID=old-session&RID=1234&AID=135"
@@ -168,7 +177,7 @@ def browser_child():
     raw=driver.read_bytes()
     need(hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()=="3b1244e0f2ae4e773e9c47a610ad25c6412a1a83","Browser driver pin mismatch")
     b.ReloadMonitor=ReloadMonitor
-    exec(compile(instrument_browser(raw.decode("utf8")),str(driver),"exec"),b.__dict__)
+    exec(compile(instrument_browser(raw.decode("utf8"),baseline=sys.argv[1]=="--baseline-child"),str(driver),"exec"),b.__dict__)
     original=b.check_route
     def capture(page,shell,role,route,mode,width,cid):
         result=original(page,shell,role,route,mode,width,cid)
@@ -343,6 +352,12 @@ def execute_batch(batch,operator,prior_source):
     need(m.request("https://api.cloudinary.com/v1_1/"+creds[0]+"/ping",basic=(creds[1],creds[2]))[1].get("status")=="ok","Cloudinary preflight failed")
     cmd([sys.executable,"-c","from playwright.sync_api import sync_playwright\nwith sync_playwright() as p:\n for e in (p.chromium,p.webkit):\n  b=e.launch();b.close()"],repo,env2,120)
     print("3/6: fresh sign-ins, Cloudinary and browsers verified; prior rollback target receipt retained",flush=True)
+    b={role:{"email":actors[role+"A"]["email"],"password":passwords[role+"A"]} for role in ("coach","client")}
+    b["clientId"]=actors["clientA"]["cid"]
+    print("First: read-only WebKit smoke test against restored rules. No activation unless both portals pass.",flush=True)
+    run_gate([sys.executable,"-u",Path(__file__).resolve(),"--baseline-child",review,config,impl,gallery],b,repo,env2,visible=True,timeout=360)
+    need(active()==old and regempty(),"Baseline changed unexpectedly; no activation")
+    print("PASS: baseline smoke test. Continuing with scoped browser acceptance only.",flush=True)
     nonce=secrets.token_hex(12);bind={k:v[k] for k in ("sourceCommit","archiveSHA256","candidateRulesSHA256")}
     write(review/"final-live-attempt.HOLD.json",{**bind,"attempt":nonce,"previousRuleset":old,"candidateRuleset":new,"tenants":m.TENANTS,"deployment":"NOT EXECUTED"})
     def patch(n):
@@ -408,7 +423,7 @@ def read_json_gh(run):return json.loads(gh("actions/runs/"+str(run)))
 if __name__=="__main__":
     if len(sys.argv)>1 and sys.argv[1]=="--test-monitor":
         monitor_tests()
-    elif len(sys.argv)>1 and sys.argv[1]=="--browser-child":
+    elif len(sys.argv)>1 and sys.argv[1] in ("--browser-child","--baseline-child"):
         try:browser_child()
         except Exception as e:print("BLOCKED: browser or capture ("+type(e).__name__+")",file=sys.stderr,flush=True);sys.exit(1)
     else:
