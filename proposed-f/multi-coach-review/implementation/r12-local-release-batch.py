@@ -111,7 +111,22 @@ def clean_env():
     env.update({"CI":"true", "FIREBASE_CLI_DISABLE_USAGE_REPORTING":"true"})
     return env
 
+def isolated_npm_config(inputs, env):
+    # npm rejects a file loaded under both userconfig and globalconfig.
+    # Use distinct private files without touching machine/user configuration.
+    user=inputs/"empty-user.npmrc"; global_config=inputs/"empty-global.npmrc"
+    write_new(user,b""); write_new(global_config,b"")
+    env["NPM_CONFIG_USERCONFIG"]=str(user)
+    env["NPM_CONFIG_GLOBALCONFIG"]=str(global_config)
+    env["NPM_CONFIG_REGISTRY"]="https://registry.npmjs.org/"
+    return env
+
 def self_test():
+    with tempfile.TemporaryDirectory() as tmp:
+        config=isolated_npm_config(Path(tmp),{})
+        user=Path(config["NPM_CONFIG_USERCONFIG"]); glob=Path(config["NPM_CONFIG_GLOBALCONFIG"])
+        need(user!=glob and user.read_bytes()==glob.read_bytes()==b"", "Distinct isolated npm config files required")
+
     cfg={"apiKey":"AIza"+"A"*30, "appId":"1:1234:web:abc123", "authDomain":"icare-beta-v4.firebaseapp.com", "projectId":"icare-beta-v4"}
     client=json.dumps(cfg)
     need(extract_config(client)==cfg, "Fixture extraction failed")
@@ -228,9 +243,7 @@ def main(args):
 
         step="local build dependencies and audit"
         print("4/8 Install isolated dependencies and record local dependency audit",flush=True)
-        env=clean_env();empty=inputs/"empty.npmrc";write_new(empty,b"")
-        env["NPM_CONFIG_USERCONFIG"]=str(empty);env["NPM_CONFIG_GLOBALCONFIG"]=str(empty)
-        env["NPM_CONFIG_REGISTRY"]="https://registry.npmjs.org/"
+        env=isolated_npm_config(inputs,clean_env())
         package=repo/"proposed-f"
         install="ci" if (package/"package-lock.json").is_file() else "install"
         cmd(["npm",install,"--ignore-scripts","--no-audit","--no-fund"],cwd=package,env=env,label="npm-install")
