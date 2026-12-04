@@ -1,5 +1,5 @@
 """Read-only WebKit reload diagnostic, no rule activation, provider writes or deploy."""
-import hashlib,importlib.util,json,os,sys,subprocess,urllib.parse
+import hashlib,importlib.util,json,os,re,sys,subprocess,urllib.parse
 from pathlib import Path
 from zipfile import ZipFile
 from playwright.sync_api import sync_playwright,expect
@@ -69,7 +69,19 @@ def main(operator,batch):
             page.set_default_timeout(20000)
             errors=[]
             def error(e):
-                c=category(e);errors.append(c);print("PAGE ERROR "+role+": "+c,flush=True)
+                c=category(e);errors.append(c)
+                # Page exceptions only (never Playwright action exception logs).
+                message=str(getattr(e,"message",None) or str(e)).splitlines()
+                line=message[0][:600] if message else "(empty exception)"
+                line=re.sub(r"https?://\S+","[URL]",line)
+                line=re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}","[EMAIL]",line)
+                line=re.sub(r"""(['"\x60]).*?\1""","[QUOTED]",line)
+                line=re.sub(r"[A-Za-z0-9_./+=-]{20,}","[VALUE]",line)
+                line=re.sub(r"\b\d{5,}\b","[NUMBER]",line)
+                stack=str(getattr(e,"stack","") or "")
+                sites=re.findall(r"(?:^|[/])((?:coach|client|scoped-coach|approved-client)\.(?:js|html)):(\d+):(\d+)",stack,re.M)
+                print("PAGE ERROR "+role+" / "+stage+" / "+c+": "+line[:240],flush=True)
+                if sites:print("APP STACK: "+", ".join(":".join(x) for x in sites[:5]),flush=True)
             page.on("pageerror",error)
             def serve(r):
                 u=urllib.parse.urlsplit(r.request.url)
