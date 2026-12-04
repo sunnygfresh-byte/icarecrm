@@ -5,10 +5,22 @@ on:
     paths:
       - 'proposed-f/multi-coach-review/implementation/r12-scoped-local-batch.py'
       - 'proposed-f/multi-coach-review/implementation/test-r12-scoped-compatibility.cjs'
+      - 'proposed-f/multi-coach-review/implementation/r12-live-activation-prerequisites.mjs'
+      - 'proposed-f/multi-coach-review/implementation/test-r12-live-activation-prerequisites.mjs'
       - '.github/workflows/r12-scoped-local-review.yml'
 permissions:
   contents: read
 jobs:
+  activation-prerequisite-guards:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test proposed-f/multi-coach-review/implementation/test-r12-live-activation-prerequisites.mjs
   scope-and-legacy-compatibility:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
