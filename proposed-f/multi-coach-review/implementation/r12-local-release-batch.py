@@ -336,14 +336,91 @@ def main(args):
         print("Review local status and logs: "+str(folder),file=sys.stderr,flush=True)
         return 1
 
+def resume(folder):
+    folder=folder.resolve()
+    need(folder.parent.name=="private-beta-operator" and folder.name.startswith("r12-41982ac-"),"Expected existing private batch folder")
+    report_path=folder/"local-release-status.HOLD.json"
+    report=json.loads(report_path.read_text(encoding="utf8"))
+    need(report["status"]=="HOLD" and report["releaseEligible"] is False and report["sourceCommit"]==SOURCE and report["engineeringRun"]==ENGINEERING_RUN and report["supplementalRun"]==SUPPLEMENTAL_RUN and report["readinessRun"]==READINESS_RUN,"Unexpected batch status or source")
+    need(report["liveWrites"]=="NOT RUN" and report["deployment"]=="NOT EXECUTED" and report["ownerApproval"]=="NOT REQUESTED","Unexpected live activity")
+    for key in ("GitHub provenance","exact source checkout","prior archive and public config","actual recovery snapshot and exact review archive","exact candidate Worker contract"):
+        need(report["checks"].get(key)=="PASS","Prior stage not passed: "+key)
+    need(report["checks"].get("local build dependencies and audit")=="NO_REPORTED_FINDINGS","Dependency audit requires review")
+    repo=folder/"source"; review=folder/"review"; inputs=folder/"inputs"; package=repo/"proposed-f"; impl=repo/IMPL
+    need(subprocess.check_output(["git","rev-parse","HEAD"],cwd=repo,text=True).strip()==SOURCE,"Source changed")
+    need(not subprocess.check_output(["git","status","--porcelain","--untracked-files=no"],cwd=repo).strip(),"Tracked source changed")
+    spec=importlib.util.spec_from_file_location("r12_operational",impl/"r12-operational-acceptance.py")
+    op=importlib.util.module_from_spec(spec);spec.loader.exec_module(op)
+    manifest=op.master.package.verify_review(review)
+    need(manifest["sourceCommit"]==SOURCE and manifest["previousRulesSHA256"]==ACTIVE,"Manifest source or recovery mismatch")
+    for key in ("archiveSHA256","candidateRulesSHA256","previousRulesSHA256","designSHA256"):
+        need(manifest[key]==report[key],"Previously verified package changed: "+key)
+    offline=op.master.check_offline(inputs/"r12-offline-evidence.json",SOURCE)
+    op.master.check_candidate_files(offline,manifest)
+    need(offline["rulesSHA256"]==report["offlineCandidateRulesSHA256"],"Offline rules hash changed")
+    work=Path(tempfile.mkdtemp(prefix="resume-",dir=folder/"mock-tests"))
+    env=isolated_npm_config(work,clean_env())
+    # No live Firebase credentials or actual project configuration passed to emulator.
+    env.pop("GOOGLE_APPLICATION_CREDENTIALS",None)
+    def save():
+        tmp=folder/"local-release-status.resume.tmp"
+        tmp.write_bytes(json_bytes(report));os.replace(tmp,report_path)
+    def run(argv,label,environment=env,cwd=work,timeout=600):
+        result=subprocess.run([str(x) for x in argv],cwd=cwd,env=environment,capture_output=True,timeout=timeout)
+        write_new(work/(label+".log"),result.stdout+b"\n--- STDERR ---\n"+result.stderr)
+        need(result.returncode==0,label+" failed (exit "+str(result.returncode)+")")
+    step="exact candidate rules compatibility"
+    try:
+        print("7/8 Resume exact candidate rules verification; package retained",flush=True)
+        need(shutil.which("java") is not None,"Java is not on PATH")
+        run(["java","-version"],"java-version",timeout=30)
+        cli=package/"node_modules/firebase-tools/lib/bin/firebase.js"
+        need(cli.is_file(),"Local Firebase CLI missing")
+        rules=work/"candidate.rules";write_new(rules,(review/"candidate.rules").read_bytes())
+        need(digest(rules.read_bytes())==manifest["candidateRulesSHA256"],"Rules copy mismatch")
+        cfg=work/"firebase.json"
+        write_new(cfg,json_bytes({"firestore":{"rules":"candidate.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":18412},"ui":{"enabled":False},"singleProjectMode":True}}))
+        for i,(test,project) in enumerate(RULE_SUITES,1):
+            need(project.startswith("demo-"),"Non-demo target refused")
+            print("  "+str(i)+"/"+str(len(RULE_SUITES))+" "+test,flush=True)
+            run(["node",cli,"emulators:exec","--project",project,"--config",cfg,"--only","firestore",emulator_command(impl/test,package/"package.json",rules)],test)
+            print("  PASS",flush=True)
+        report["checks"][step]="PASS: seven local demo-project emulator suites; exact candidate rules"
+        save()
+        step="read-only infrastructure"
+        print("8/8 Read-only infrastructure checks",flush=True)
+        if os.environ.get("CLOUDFLARE_ACCOUNT_ID") and os.environ.get("CLOUDFLARE_API_TOKEN"):
+            evidence=review/"read-only-infrastructure-evidence.json"
+            if not evidence.exists():
+                run(["node",impl/"r12-infrastructure-preflight.mjs","CHECK-R12-READONLY-RELEASE",review],"infrastructure",dict(os.environ),repo,120)
+            op.validate_gate("infrastructure",evidence,manifest)
+            report["checks"][step]="PASS: rollback target existence only"
+        else:
+            report["checks"][step]="PENDING: authorized local Cloudflare credentials not in environment"
+        report.pop("blockedAt",None)
+        report["preparation"]="COMPLETE; HOLD for independent rules diff, live acceptance, recovery and owner approval"
+        save()
+        print("PREPARATION COMPLETE - HOLD. No live mutations or deployment.",flush=True)
+        print("Infrastructure: "+report["checks"][step],flush=True)
+        return 0
+    except Exception as exc:
+        report["blockedAt"]=step;report["preparation"]="BLOCKED";save()
+        print("BLOCKED at "+step+" ("+type(exc).__name__+"). Local logs: "+str(work),file=sys.stderr,flush=True)
+        return 1
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--self-test",action="store_true")
     p.add_argument("--work-root",type=Path)
+    p.add_argument("--resume",type=Path)
     p.add_argument("--public-config",type=Path)
     a=p.parse_args()
     if a.self_test:
         self_test()
+    elif a.resume:
+        try:sys.exit(resume(a.resume))
+        except Exception as exc:
+            print("BLOCKED before resume: "+type(exc).__name__+": "+str(exc),file=sys.stderr);sys.exit(1)
     elif a.work_root:
         try: sys.exit(main(a))
         except Exception as exc:
