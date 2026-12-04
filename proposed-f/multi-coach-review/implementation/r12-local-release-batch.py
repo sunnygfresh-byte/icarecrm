@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -121,7 +122,35 @@ def isolated_npm_config(inputs, env):
     env["NPM_CONFIG_REGISTRY"]="https://registry.npmjs.org/"
     return env
 
+def available_loopback_port():
+    # Bind only the loopback address; release before the emulator starts.
+    # A competing process may still claim the port; startup errors remain fatal.
+    with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:
+        if os.name=="nt":
+            sock.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        sock.bind(("127.0.0.1",0))
+        port=sock.getsockname()[1]
+    need(1024<=port<=65535,"Invalid local emulator port")
+    return port
+
+def port_only_test(source, name, port):
+    need(name in {test for test,_ in RULE_SUITES},"Unknown rules test")
+    need(isinstance(port,int) and 1024<=port<=65535,"Invalid test port")
+    need(source.count(b"port:18412")==1,"Unexpected emulator port anchor")
+    expected=1 if name=="test-r12-permission-matrix.cjs" else 0
+    need(source.count(b"127.0.0.1:18412")==expected,"Unexpected environment assertion anchor")
+    result=source.replace(b"port:18412",("port:"+str(port)).encode()).replace(b"127.0.0.1:18412",("127.0.0.1:"+str(port)).encode())
+    need(result.replace(("port:"+str(port)).encode(),b"port:18412").replace(("127.0.0.1:"+str(port)).encode(),b"127.0.0.1:18412")==source,"Port adaptation changed unrelated test content")
+    return result
+
 def self_test():
+    port=available_loopback_port()
+    need(1024<=port<=65535,"Loopback port selection failed")
+    fixture=b"assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:18412');\n{host:'127.0.0.1',port:18412}"
+    adapted=port_only_test(fixture,"test-r12-permission-matrix.cjs",19001)
+    need(adapted==fixture.replace(b"18412",b"19001"),"Port-only adaptation failed")
+    need(port_only_test(b"{port:18412}","test-r12-consent-rules.cjs",19002)==b"{port:19002}","Consent port adaptation failed")
+
     with tempfile.TemporaryDirectory() as tmp:
         config=isolated_npm_config(Path(tmp),{})
         user=Path(config["NPM_CONFIG_USERCONFIG"]); glob=Path(config["NPM_CONFIG_GLOBALCONFIG"])
@@ -378,13 +407,26 @@ def resume(folder):
         need(cli.is_file(),"Local Firebase CLI missing")
         rules=work/"candidate.rules";write_new(rules,(review/"candidate.rules").read_bytes())
         need(digest(rules.read_bytes())==manifest["candidateRulesSHA256"],"Rules copy mismatch")
-        cfg=work/"firebase.json"
-        write_new(cfg,json_bytes({"firestore":{"rules":"candidate.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":18412},"ui":{"enabled":False},"singleProjectMode":True}}))
+        port_records=[]
         for i,(test,project) in enumerate(RULE_SUITES,1):
             need(project.startswith("demo-"),"Non-demo target refused")
-            print("  "+str(i)+"/"+str(len(RULE_SUITES))+" "+test,flush=True)
-            run(["node",cli,"emulators:exec","--project",project,"--config",cfg,"--only","firestore",emulator_command(impl/test,package/"package.json",rules)],test)
+            port=available_loopback_port()
+            suite=work/("suite-"+str(i));suite.mkdir(mode=0o700)
+            cfg=suite/"firebase.json"
+            local_rules=suite/"candidate.rules"
+            write_new(local_rules,rules.read_bytes())
+            need(digest(local_rules.read_bytes())==manifest["candidateRulesSHA256"],"Rules copy mismatch")
+            original=(impl/test).read_bytes()
+            adapted=port_only_test(original,test,port)
+            copy=suite/test;write_new(copy,adapted)
+            write_new(cfg,json_bytes({"firestore":{"rules":"candidate.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":port},"ui":{"enabled":False},"singleProjectMode":True}}))
+            record={"test":test,"project":project,"port":port,"originalSHA256":digest(original),"portOnlyCopySHA256":digest(adapted),"rulesSHA256":manifest["candidateRulesSHA256"]}
+            write_new(suite/"port-adaptation.json",json_bytes(record))
+            print("  "+str(i)+"/"+str(len(RULE_SUITES))+" "+test+" (loopback port "+str(port)+")",flush=True)
+            run(["node",cli,"emulators:exec","--project",project,"--config",cfg,"--only","firestore",emulator_command(copy,package/"package.json",local_rules)],test,cwd=suite)
+            port_records.append(record)
             print("  PASS",flush=True)
+        write_new(work/"port-adaptation-evidence.json",json_bytes(port_records))
         report["checks"][step]="PASS: seven local demo-project emulator suites; exact candidate rules"
         save()
         step="read-only infrastructure"
