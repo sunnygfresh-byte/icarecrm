@@ -1,0 +1,32 @@
+name: R12 consolidated final acceptance operator review
+on:
+  push:
+    branches: [v4-r12-final-acceptance-review]
+permissions:
+  contents: read
+jobs:
+  acceptance-guards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 -m pip install playwright
+      - name: Browser session, progress, and release evidence guards
+        run: |
+          python3 -m compileall -q proposed-f/multi-coach-review/implementation
+          python3 proposed-f/multi-coach-review/implementation/test-r12-live-browser-operator.py
+          python3 proposed-f/multi-coach-review/implementation/test-r12-master-operator.py
+          python3 proposed-f/multi-coach-review/implementation/test-r12-review-package.py
+          python3 proposed-f/multi-coach-review/implementation/test-r12-operational-acceptance.py
+          python3 proposed-f/multi-coach-review/implementation/test-r12-owner-review-dossier.py
+      - name: Infrastructure and provider domain guards
+        run: |
+          node --test proposed-f/multi-coach-review/implementation/test-r12-infrastructure-preflight.mjs
+          node --test proposed-f/multi-coach-review/implementation/test-r12-live-firebase-domain.mjs
+          node --test proposed-f/multi-coach-review/implementation/test-r12-live-sync-domain.mjs
+          node --test proposed-f/multi-coach-review/implementation/test-r12-live-media-fixtures.mjs

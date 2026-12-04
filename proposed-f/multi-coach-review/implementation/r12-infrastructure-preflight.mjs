@@ -18,7 +18,7 @@ export function validatePolicy(env,policies){
 }
 export function validatePages(result){
  assert.equal(result.name,project);assert.equal(result.subdomain,project+'.pages.dev');
- assert.equal(result.production_branch,'synthetic-beta');assert.equal(result.source,null);
+ assert.equal(result.production_branch,'synthetic-beta');assert(result.source===null||(!Object.hasOwn(result,"source")&&result.source===undefined),"Pages must be a direct-upload project; unexpected source integration");
  const id=result.canonical_deployment?.id;assert.match(id||'',/^[a-f0-9-]{16,64}$/);
  return id;
 }

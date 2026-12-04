@@ -39,8 +39,8 @@ class Master(unittest.TestCase):
    with self.assertRaises(ValueError):m.verify_sync_evidence({**e,**change},manifest)
  def test_browser_evidence_exact_candidate(self):
   manifest={"sourceCommit":"a"*40,"archiveSHA256":"b"*64,"candidateRulesSHA256":"c"*64}
-  e={**manifest,"scope":"authenticated synthetic browser routes using exact locally intercepted candidate assets; not hosted deployment or pixel parity","browserAcceptance":"PASS","assertions":504,"releaseEligible":False,"deployment":"NOT EXECUTED"}
+  e={**manifest,"scope":"authenticated synthetic browser routes using exact locally intercepted candidate assets; not hosted deployment or pixel parity","browserAcceptance":"PASS","assertions":504,"sameTabAuthenticatedReloads":8,"signOutReloadChecks":4,"sessionPersistence":"PASS","releaseEligible":False,"deployment":"NOT EXECUTED"}
   m.verify_browser_evidence(e,manifest)
-  for change in [{"assertions":503},{"sourceCommit":"d"*40},{"browserAcceptance":"FAIL"},{"releaseEligible":True}]:
+  for change in [{"assertions":503},{"sourceCommit":"d"*40},{"browserAcceptance":"FAIL"},{"releaseEligible":True},{"sameTabAuthenticatedReloads":7},{"signOutReloadChecks":3},{"sessionPersistence":"FAIL"}]:
    with self.assertRaises(ValueError):m.verify_browser_evidence({**e,**change},manifest)
 if __name__=="__main__":unittest.main()

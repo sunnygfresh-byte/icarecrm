@@ -1,5 +1,5 @@
 import unittest
-from r12_live_browser_operator import read_network,headers_for
+from r12_live_browser_operator import read_network,headers_for,billing_retry_delay
 from r12_layout_snapshot import ROUTES,WIDTHS,EXPECTED_CASES
 class GuardTests(unittest.TestCase):
  def test_allow_only_read_stream_and_auth(self):
@@ -12,6 +12,11 @@ class GuardTests(unittest.TestCase):
    ("https://firestore.googleapis.com/v1/projects/other/databases/(default)/documents/x","GET"),
    ("https://example.org/","GET")]:
    self.assertFalse(read_network(url,method))
+ def test_billing_retry_bounded(self):
+  self.assertEqual([billing_retry_delay(None,i) for i in range(3)],[2,4,8])
+  self.assertEqual(billing_retry_delay("999",0),30)
+  self.assertEqual(billing_retry_delay("10",0),10)
+  self.assertEqual(billing_retry_delay("-1",1),4)
  def test_specific_headers_override_wildcard(self):
   h=headers_for("/coach","/*\n  X-Test: base\n/coach\n  X-Test: coach\n/client\n  X-Test: client\n")
   self.assertEqual(h,{"X-Test":"coach"})

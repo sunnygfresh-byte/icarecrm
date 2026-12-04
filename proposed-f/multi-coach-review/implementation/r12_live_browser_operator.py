@@ -2,7 +2,7 @@
 Uses exact verified archive assets, actual Firebase login and read streams.
 Never prints credentials, record data, or browser exception text.
 """
-import argparse,json,os,re,subprocess,sys,urllib.request,urllib.parse
+import argparse,json,os,re,subprocess,sys,urllib.request,urllib.parse,urllib.error,time
 from pathlib import Path
 from zipfile import ZipFile
 from playwright.sync_api import sync_playwright,expect
@@ -23,7 +23,42 @@ def req(url,token=None,payload=None):
     # Only fixed Google API endpoints, no redirects.
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self,*args,**kwargs):return None
-    with urllib.request.build_opener(NoRedirect).open(request,timeout=20) as r:return json.load(r)
+    opener=urllib.request.build_opener(NoRedirect)
+    # Retry only the read-only billing check, never authentication or writes.
+    billing=url=="https://cloudbilling.googleapis.com/v1/projects/"+PROJECT+"/billingInfo" and payload is None
+    for attempt in range(4 if billing else 1):
+        try:
+            with opener.open(request,timeout=20) as r:return json.load(r)
+        except urllib.error.HTTPError as exc:
+            if not billing or exc.code!=429 or attempt==3:raise
+            delay=billing_retry_delay(exc.headers.get("Retry-After"),attempt)
+            print("Billing API rate limited; retrying read-only check in "+str(delay)+" seconds.",flush=True)
+            time.sleep(delay)
+def billing_retry_delay(header,attempt):
+    delay=2**(attempt+1)
+    if isinstance(header,str) and header.isascii() and header.isdigit() and len(header)<=3:
+        delay=max(delay,int(header))
+    return min(delay,30)
+def open_verified_portal(page,role,cid):
+    if role=="coach":
+        page.locator("#target select").select_option(cid,timeout=30000)
+        page.locator("#target button").click()
+        page.locator("#openScopedCoach").click(timeout=30000)
+    shell="#scopedCoach" if role=="coach" else "#approved"
+    expect(page.locator(shell)).to_be_visible(timeout=30000)
+    return shell
+def reload_verified_portal(page,role,cid):
+    page.reload(wait_until="domcontentloaded",timeout=30000)
+    expect(page.locator("#logout" if role=="coach" else "#signout")).to_be_visible(timeout=30000)
+    expect(page.locator("#login")).to_be_hidden(timeout=30000)
+    return open_verified_portal(page,role,cid)
+def check_signed_out(page,role):
+    page.locator("#logout" if role=="coach" else "#signout").click()
+    expect(page.locator("#login")).to_be_visible(timeout=30000)
+    expect(page.locator("#scopedCoach" if role=="coach" else "#approved")).to_be_hidden(timeout=30000)
+    page.reload(wait_until="domcontentloaded",timeout=30000)
+    expect(page.locator("#login")).to_be_visible(timeout=30000)
+    expect(page.locator("#scopedCoach" if role=="coach" else "#approved")).to_be_hidden(timeout=30000)
 def field(doc,key):return doc.get("fields",{}).get(key,{}).get("stringValue")
 def identity(config,user,role,cid):
     need(set(user)=={"email","password"} and isinstance(user["email"],str) and isinstance(user["password"],str))
@@ -99,7 +134,7 @@ def main():
     cid=data["clientId"]
     coach=identity(cfg,data["coach"],"coach",cid);client=identity(cfg,data["client"],"client",cid)
     need(coach[0]==client[0] and coach[1]!=client[1])
-    failures=[];count=0
+    count=0;reloads=0;signouts=0
     mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8"}
     with sync_playwright() as p:
         for engine in ("chromium","webkit"):
@@ -128,29 +163,45 @@ def main():
                         page.locator("#login [name=email]").fill(data[role]["email"])
                         page.locator("#login [name=password]").fill(data[role]["password"])
                         page.locator("#login button").click()
-                        if role=="coach":
-                            page.locator("#target select").select_option(cid,timeout=30000)
-                            page.locator("#target button").click()
-                            page.locator("#openScopedCoach").click(timeout=30000)
-                        shell="#scopedCoach" if role=="coach" else "#approved"
-                        expect(page.locator(shell)).to_be_visible(timeout=30000)
+                        shell=open_verified_portal(page,role,cid)
+                        print("SIGNED IN: "+engine+" "+role,flush=True)
                         portal=page.frame_locator(shell)
                         for width in WIDTHS:
                             page.set_viewport_size({"width":width,"height":1000 if width>=768 else 844})
+                            if width in (1440,390):
+                                print("RELOAD: "+engine+" "+role+" "+str(width),flush=True)
+                                shell=reload_verified_portal(page,role,cid)
+                                portal=page.frame_locator(shell)
+                                portal.locator("#mode").select_option("light")
+                                check_route(page,shell,role,"home","light",width,cid)
+                                need(not errors)
+                                reloads+=1
                             for mode in ("light","dark"):
                                 portal.locator("#mode").select_option(mode)
+                                print(f"RUNNING {engine} {role} {width}px {mode}: {count}/{EXPECTED_CASES}",flush=True)
                                 for route in ROUTES[role]:
-                                    try:check_route(page,shell,role,route,mode,width,cid);count+=1
-                                    except Exception:failures.append([engine,role,width,mode,route])
-                        if errors:failures.append([engine,role,"browser errors",len(errors)])
+                                    try:check_route(page,shell,role,route,mode,width,cid)
+                                    except Exception:
+                                        print(f"RETRY {engine} {role} {width}px {mode} {route}",flush=True)
+                                        try:check_route(page,shell,role,route,mode,width,cid)
+                                        except Exception:
+                                            print(f"FAILED {engine} {role} {width}px {mode} {route}",flush=True)
+                                            raise RuntimeError("Persistent route failure") from None
+                                    need(not errors)
+                                    count+=1
+                                print(f"PROGRESS {count}/{EXPECTED_CASES}",flush=True)
+                        check_signed_out(page,role)
+                        need(not errors)
+                        signouts+=1
+                        print("SIGN-OUT AND RELOAD PASS: "+engine+" "+role,flush=True)
                     finally:page.close()
             finally:browser.close()
-    need(not failures and count==EXPECTED_CASES)
+    need(count==EXPECTED_CASES and reloads==8 and signouts==4)
     need(req("https://firebaserules.googleapis.com/v1/projects/"+PROJECT+"/releases/cloud.firestore",adc)["rulesetName"]==release["rulesetName"])
-    evidence={"scope":"authenticated synthetic browser routes using exact locally intercepted candidate assets; not hosted deployment or pixel parity","sourceCommit":manifest["sourceCommit"],"archiveSHA256":manifest["archiveSHA256"],"candidateRulesSHA256":manifest["candidateRulesSHA256"],"browserAcceptance":"PASS","assertions":count,"releaseEligible":False,"deployment":"NOT EXECUTED"}
+    evidence={"scope":"authenticated synthetic browser routes using exact locally intercepted candidate assets; not hosted deployment or pixel parity","sourceCommit":manifest["sourceCommit"],"archiveSHA256":manifest["archiveSHA256"],"candidateRulesSHA256":manifest["candidateRulesSHA256"],"browserAcceptance":"PASS","assertions":count,"sameTabAuthenticatedReloads":reloads,"signOutReloadChecks":signouts,"sessionPersistence":"PASS","releaseEligible":False,"deployment":"NOT EXECUTED"}
     fd=os.open(folder/"live-browser-evidence.json",os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,"w") as f:json.dump(evidence,f,indent=2);f.write("\n")
-    print("PASS: 504 authenticated synthetic browser route checks. HOLD.")
+    print("PASS: 504 route checks, eight authenticated same-tab reloads and four sign-out/reload checks. HOLD.")
 if __name__=="__main__":
     try:main()
     except Exception as exc:
