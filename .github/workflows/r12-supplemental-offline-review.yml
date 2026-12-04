@@ -1,0 +1,150 @@
+name: R12 supplemental responsive and private-media contract review
+on:
+  push:
+    branches: [v4-r12-supplemental-offline-review]
+    paths: ['.github/workflows/r12-supplemental-offline-review.yml']
+permissions:
+  contents: read
+jobs:
+  source-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify scope and exact repaired source
+        run: |
+          git diff --name-only 1590b74b0b0550b15d6ae3f60d81301dacb4d342 HEAD
+          python3 - <<'PY'
+          import subprocess
+          base='1590b74b0b0550b15d6ae3f60d81301dacb4d342'
+          expected={'.github/workflows/r12-supplemental-offline-review.yml','proposed-f/multi-coach-review/implementation/r12-connected-viewport.mjs'}
+          actual=set(subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines())
+          assert actual==expected,actual
+          path='proposed-f/multi-coach-review/implementation/r12-connected-viewport.mjs'
+          assert subprocess.check_output(['git','rev-parse','HEAD:'+path],text=True).strip()=='98f5734aa829a9055e1ce19318e6f69b6d1e49de'
+          print('PASS: exact repaired source; no rules, production, reference design or promotion changes')
+          PY
+  responsive-stress:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Extract actual repair from build transform using isolated fixture
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import {connectViewport} from './proposed-f/multi-coach-review/implementation/r12-connected-viewport.mjs';
+          const dir=mkdtempSync(join(tmpdir(),'r12-fixture-'));
+          const shell="<html><head></head><body>const [w,h]=$('device').value.split(',').map(Number),mode=const z=actual?1:Math.min(1,(vp.clientWidth-(innerWidth>800?16:0))/w);window.addEventListener('resize',fit);</body></html>";
+          const inner='<html><head></head><body data-scoped-route="training"><main id="main"><form><label>Workout<select id="workouts"></select></label></form></main><script>const option=node(\'option\',w.title||w.id);option.value=w.id;select.append(option);</script></body></html>';
+          try {
+            for(const [name,body] of Object.entries({'scoped-coach.html':shell+'<script id="coach-app" type="application/json">'+JSON.stringify(inner)+'</script>','approved-client.html':shell,'harness.css':'','coach.html':'<title>iCare V4 | Isolated sync test</title><style></style><iframe style="width:100%;height:1000px;border:0"></iframe><p><strong>Multi-coach review · fictional data only. Select a verified roster client and open Proposal F.</strong> Media disabled. Do not enter personal information.</p>','client.html':'<title>Isolated Proposal F profile integration</title>'}))writeFileSync(join(dir,name),body);
+            connectViewport(dir);
+            const html=readFileSync(join(dir,'scoped-coach.html'),'utf8');
+            const repaired=JSON.parse(html.match(/<script id="coach-app" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+            const code=repaired.match(/<script>([\s\S]*?)<\/script>/)[1];
+            assert(code.includes('option.setAttribute')&&code.includes('matchMedia'));
+            assert(repaired.includes('min-inline-size:0'));
+            assert.equal((repaired.match(/const workoutTitle=/g)||[]).length,1);
+            writeFileSync('r12-responsive-fixture.json',JSON.stringify({html:repaired.replace(/<script>[\s\S]*?<\/script>/,''),code}));
+          } finally {rmSync(dir,{recursive:true,force:true});}
+          NODE
+      - name: Run isolated cross-browser title and control stress matrix
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium webkit --with-deps
+          python3 - <<'PY'
+          import json
+          from playwright.sync_api import sync_playwright
+          fixture=json.load(open('r12-responsive-fixture.json'))
+          titles=['Short title','A'*120,'Long workout with several words '*6,'🏋️'*40,'训练动作'*45,'']
+          widths=[360,390,430,767,768,1024,1440]
+          total=0
+          with sync_playwright() as p:
+            for engine in (p.chromium,p.webkit):
+              browser=engine.launch()
+              try:
+                for width in widths:
+                  page=browser.new_page(viewport={'width':width,'height':844})
+                  page.route('**/*',lambda r:r.abort())
+                  for title in titles:
+                    page.set_content(fixture['html'])
+                    value=page.evaluate("""a=>{const select=document.querySelector('#workouts'),w={title:a.title,id:'synthetic-workout'};const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};new Function('select','w','node',a.code)(select,w,node);const option=select.options[0];select.value=w.id;return {label:option.getAttribute('aria-label'),caption:option.textContent,title:option.title,value:select.value,root:document.documentElement.scrollWidth,viewport:innerWidth,right:select.getBoundingClientRect().right};}""",{'title':title,'code':fixture['code']})
+                    full=title or 'Workout 1'
+                    caption=full[:25]+'…' if width<768 and len(full)>26 else full
+                    assert value['label']==full and value['title']==full and value['caption']==caption and value['value']=='synthetic-workout',(engine.name,width,value)
+                    assert value['root']<=width+1 and value['right']<=width+1,(engine.name,width,value)
+                    total+=1
+                  page.close()
+              finally:browser.close()
+          assert total==84,total
+          print('PASS: 84 isolated responsive option cases; not full application visual acceptance')
+          PY
+  private-media-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify actual media adapter request and denial contracts with mock provider
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {serveMultiMedia} from './proposed-f/multi-coach-review/implementation/multi-media-provider.mjs';
+          const env={CLOUDINARY_CLOUD_NAME:'synthetic-cloud',CLOUDINARY_API_KEY:'synthetic-key',CLOUDINARY_API_SECRET:'synthetic-secret-not-live'};
+          const sha=b=>createHash('sha256').update(b).digest('hex');
+          const png=Uint8Array.from([137,80,78,71,13,10,26,10,1]);
+          const pdf=new TextEncoder().encode('%PDF-1.4\nsynthetic');
+          let assertions=0;
+          for(const [kind,bytes,mime,resource,ext] of [['client-photo',png,'image/png','image','png'],['client-document',pdf,'application/pdf','raw','pdf']]){
+            const digest=sha(bytes);
+            const id='icare-beta-v4-multi/synthetic-tenant/synthetic-client/'+kind+'/'+digest+(resource==='raw'?'.pdf':'');
+            const request=()=>new Request('https://fixture.invalid/',{method:'POST',headers:{'Content-Type':mime},body:bytes});
+            const call=(req,provider,hash=digest)=>serveMultiMedia(req,env,provider,'synthetic-tenant','synthetic-client',kind,hash);
+            let calls=0;
+            const result=await call(request(),async(url,opts)=>{
+              calls++;
+              assert.equal(url,'https://api.cloudinary.com/v1_1/synthetic-cloud/'+resource+'/upload');
+              assert.equal(opts.redirect,'manual');
+              const form=opts.body;
+              for(const [key,value] of Object.entries({asset_folder:'icare-beta-v4-multi',overwrite:'false',public_id:id,type:'authenticated',api_key:env.CLOUDINARY_API_KEY}))assert.equal(form.get(key),value);
+              assert.deepEqual(new Uint8Array(await form.get('file').arrayBuffer()),bytes);
+              const parameters=[...form.entries()].filter(([key])=>!['file','api_key','signature'].includes(key)).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+'='+v).join('&');
+              assert.equal(form.get('signature'),sha(parameters+env.CLOUDINARY_API_SECRET));
+              return Response.json({public_id:id,type:'authenticated',resource_type:resource});
+            });
+            assert.equal(result.status,204);assert.equal(calls,1);assertions++;
+            const denied=await call(request(),async()=>Response.json({error:{message:'API key permission error'}},{status:403}));
+            assert.equal(denied.status,502);assert.equal(denied.headers.get('X-Beta-Media-Stage'),'cloudinary-403-api-key');assertions++;
+            const wrong=await call(request(),async()=>{throw Error('must not call provider')},'0'.repeat(64));
+            assert.equal(wrong.status,400);assertions++;
+            const download=new Request('https://fixture.invalid/');
+            const retrieved=await call(download,async(url,opts)=>{
+              const u=new URL(url);assert.equal(u.pathname,'/v1_1/synthetic-cloud/'+resource+'/download');
+              assert.equal(u.searchParams.get('type'),'authenticated');assert.equal(u.searchParams.get('public_id'),id);assert.equal(opts.redirect,'manual');
+              assert.equal(Number(u.searchParams.get('expires_at'))-Number(u.searchParams.get('timestamp')),60);
+              return new Response(bytes,{headers:{'Content-Type':mime}});
+            });
+            assert.equal(retrieved.status,200);assert.deepEqual(new Uint8Array(await retrieved.arrayBuffer()),bytes);assertions++;
+            const tampered=await call(new Request('https://fixture.invalid/'),async()=>new Response(Uint8Array.from([1,2,3]),{headers:{'Content-Type':mime}}));
+            assert.equal(tampered.status,502);assertions++;
+          }
+          assert.equal(assertions,10);
+          console.log('PASS: 10 mocked media contract scenarios; no live provider or credentials used');
+          NODE
