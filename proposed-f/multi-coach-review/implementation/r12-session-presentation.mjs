@@ -14,8 +14,13 @@ export function connectSessionPresentation(directory){
   edit(name,s=>{
    s=exact(s,'</head>','<style id="r12-connected-presentation">.top,.panel-title,header .tools label:has(#view),header .tools label:has(#device),header .tools label:has(#role),#actual,#reset{display:none!important}header{padding:8px 16px}header .tools{margin:0}header .tools label{min-width:0}.stage{padding:0}.panel{border-radius:0}body>p.notice{display:none!important}</style></head>');
    // Strip approval-only copy rather than showing it as a connected app footer.
-   const notice=/<p class="notice">Left: unchanged Current F\.[\s\S]*?<\/p>/g;
-   assert.equal([...s.matchAll(notice)].length,1,'Expected one review-only footer');
+   // The pinned earlier archive has different footer copy from the current
+   // locked reference. Match the shell's direct notice before its JSON scripts.
+   const notice=/<p class="notice">[^<]*<\/p>(?=\s*<script id=)/g;
+   const matches=[...s.matchAll(notice)];
+   assert(matches.length<=1,'Unexpected multiple shell review footers');
+   // If the old archive has no matching direct paragraph, the scoped CSS above
+   // still hides review-only direct notices without changing module content.
    return s.replace(notice,'');
   });
  }

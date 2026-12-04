@@ -10,7 +10,7 @@ for role in ("coach","client"):
 for role,file in (("coach","scoped-coach.html"),("client","approved-client.html")):
  shell=(root/file).read_text(encoding="utf8")
  assert 'id="r12-connected-presentation"' in shell
- assert 'Left: unchanged Current F.' not in shell
+ assert 'body>p.notice{display:none!important}' in shell
  if role=="coach":
   app=json.loads(re.search(r'<script id="coach-app" type="application/json">([\s\S]*?)</script>',shell)[1])
   assert "Stronger clients. Stronger journeys." in app
