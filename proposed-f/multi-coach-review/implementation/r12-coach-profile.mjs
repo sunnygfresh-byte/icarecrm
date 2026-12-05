@@ -26,8 +26,10 @@ export function connectCoachProfile(directory,reference){
   s=exact(s,'if (!Object.hasOwn(permissions, kind)) throw Error("Unknown action");',
    'if(kind==="editProfile"){if(s2.role!=="coach")throw Error("Access denied");permissions.editProfile=null;}\nif (!Object.hasOwn(permissions, kind)) throw Error("Unknown action");');
   s=exact(s,'"updateAppointment","editContact"].includes(kind)','"updateAppointment","editContact","editProfile"].includes(kind)');
+  s=exact(s,'profile: ["displayName", "program", "startDate"]','profile: ["displayName", "program", "startDate", "durationWeeks", "pausedDays", "pauseStartDate", "programTimezone"]');
   return s+'\n'+readFileSync(new URL('r12-profile-domain.mjs',import.meta.url),'utf8');
  });
+ edit('client.js',s=>exact(s,'profile: ["clientId", "displayName", "program", "startDate"]','profile: ["clientId", "displayName", "program", "startDate", "durationWeeks", "pausedDays", "pauseStartDate", "programTimezone"]'));
  edit('scoped-coach.html',s=>{
   const re=/(<script id="coach-app" type="application\/json">)([\s\S]*?)(<\/script>)/;assert(re.test(s));
   return s.replace(re,(_,a,b,c)=>{
@@ -39,9 +41,9 @@ export function connectCoachProfile(directory,reference){
     ' openDetail("Edit client profile",'+JSON.stringify(markup)+');',
     ' const form=document.getElementById("editorForm"),body=form.querySelector("#editorBody");',
     ' form.dataset.scopedAction="editProfile";profileTargets.set(form,d.clientId);',
-    ' for(const [name,label,max] of [["displayName","Display name",120],["program","Program",120],["startDate","Start date",10]]){',
-    '  const f=node("label",label,"field"),input=node("input");input.name=name;input.maxLength=max;input.value=row[name]||"";if(name==="startDate")input.type="date";if(name==="displayName")input.required=true;f.append(input);body.append(f);',
-    '  const old=node("input");old.type="hidden";old.name="expected"+name[0].toUpperCase()+name.slice(1);old.value=row[name]||"";form.append(old);',
+    ' for(const [name,label,max] of [["displayName","Display name",120],["program","Program",120],["startDate","Start date",10],["durationWeeks","Program duration (weeks)",3],["pausedDays","Previously paused days (enter 0 if none)",4],["pauseStartDate","Current pause start (optional)",10],["programTimezone","Program time zone (e.g. America/Toronto)",80]]){',
+    '  const f=node("label",label,"field"),input=node("input");input.name=name;input.maxLength=max;input.value=String(row[name]??"");if(name==="startDate"||name==="pauseStartDate")input.type="date";if(name==="durationWeeks"||name==="pausedDays"){input.type="number";input.min=name==="durationWeeks"?"1":"0";input.max=name==="durationWeeks"?"520":"3650";input.step="1";}if(name==="displayName")input.required=true;f.append(input);body.append(f);',
+    '  const old=node("input");old.type="hidden";old.name="expected"+name[0].toUpperCase()+name.slice(1);old.value=String(row[name]??"");form.append(old);',
     ' }',
     '}'
    ].join('\n');

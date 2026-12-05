@@ -1,5 +1,23 @@
 const adminTargets=new WeakMap();
+let r12CoachScheduleTimer;
 function dashboardSummary(data,root){
+// Calendar weeks are elapsed scheduled days, not proof of completed workouts.
+function r12ProgramSchedule(row,now=new Date()){
+ const name=typeof row?.program==='string'?row.program.trim():'';
+ const none={label:name||'Your coaching journey',week:null,total:null,state:'unconfirmed'};
+ const day=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return null;const d=new Date(v+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===v?+d/86400000:null;};
+ const start=day(row?.startDate),total=row?.durationWeeks,paused=row?.pausedDays,zone=row?.programTimezone,pause=row?.pauseStartDate;
+ if(!name||start===null||!Number.isSafeInteger(total)||total<1||total>520||!Number.isSafeInteger(paused)||paused<0||paused>3650||typeof zone!=='string'||!zone||typeof pause!=='string'||!Number.isFinite(+now))return none;
+ let today;try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(x=>[x.type,x.value]));today=day(p.year+'-'+p.month+'-'+p.day);}catch{return none;}
+ const frozen=pause?day(pause):null;
+ if(today===null||pause&&(frozen===null||frozen<start||frozen>today||paused>frozen-start)||(!pause&&paused>Math.max(0,today-start)))return none;
+ if(today<start)return {label:name+' · Starts '+row.startDate,total,week:null,state:'scheduled'};
+ const elapsed=(frozen??today)-start-paused,week=Math.min(total,Math.floor(elapsed/7)+1);
+ if(elapsed<0)return none;
+ const state=pause?'paused':elapsed>=total*7?'scheduled-end':'active';
+ return {label:name+' · Week '+week+' of '+total+(pause?' · Paused':''),week,total,state};
+}
+
 function validDay(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;}
 function clock(now,zone){if(!(now instanceof Date)||!Number.isFinite(+now)||!zone)return null;try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));return {day:p.year+'-'+p.month+'-'+p.day,time:p.hour+':'+p.minute};}catch{return null;}}
 const validTime=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s);
@@ -62,7 +80,7 @@ function r12ClientGauge(result){
  const detailCard=(title,route,body)=>{const c=node("article",undefined,"card"),row=node("div",undefined,"row");const heading=node("h3");const icon={progress:"progress",clients:"clients",training:"trophy",messages:"messages"}[route];if(typeof ico==="function")heading.insertAdjacentHTML("beforeend",ico(icon));heading.append(document.createTextNode(" "+title));row.append(heading,routeButton("Open →",route,"pill"));c.append(row,body);grid.append(c);};
  const strength=node("div");strength.style.minHeight="175px";strength.innerHTML=r12Chart(series);
  detailCard("Strength Over Time","progress",strength);
- const client=node("div");client.append(node("strong",data.rows.profile?.[0]?.displayName||"Selected client"),node("p",data.rows.profile?.[0]?.program||"Program not confirmed"),node("small",programProgress?programProgress.percent+"% complete":"Progress percentage is not confirmed."));
+ const client=node("div");const programLabel=node("p",r12ProgramSchedule(data.rows.profile?.[0]).label);programLabel.dataset.r12ProgramLabel="1";clearInterval(r12CoachScheduleTimer);if(typeof read==="function")r12CoachScheduleTimer=setInterval(()=>{const fresh=read();if(!programLabel.isConnected||!fresh||fresh.clientId!==data.clientId){clearInterval(r12CoachScheduleTimer);return;}programLabel.textContent=r12ProgramSchedule(fresh.rows.profile?.[0]).label;},60000);client.append(node("strong",data.rows.profile?.[0]?.displayName||"Selected client"),programLabel,node("small",programProgress?programProgress.percent+"% complete":"Progress percentage is not confirmed."));
  if(programProgress){const track=node("span",undefined,"track"),fill=node("span");fill.style.width=programProgress.percent+"%";track.append(fill);client.append(track);}client.style.minHeight="175px";detailCard("Client Progress","clients",client);
  const milestones=node("div");milestones.append(node("p",programProgress?programProgress.completed+" / "+programProgress.total+" verified milestones":"Milestone completion is not confirmed."),node("small","Open the assigned programs to review available records."));
  detailCard("Overall Program Progress","training",milestones);

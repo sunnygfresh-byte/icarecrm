@@ -11,3 +11,5 @@ test('profile edit validates fields and rejects stale or foreign client data',()
  assert.throws(()=>profileChanges(input,current,'synthetic-2'));
  assert.throws(()=>profileChanges(input,null,'synthetic-1'));
 });
+
+test('schedule update is atomic and stale or invalid schedules are rejected',()=>{const current={clientId:'c',displayName:'Synthetic',program:'Old',startDate:'2026-11-01'};const raw={displayName:'Synthetic',program:'New',startDate:'2026-11-03',expectedDisplayName:'Synthetic',expectedProgram:'Old',expectedStartDate:'2026-11-01',durationWeeks:'16',pausedDays:'0',pauseStartDate:'',programTimezone:'America/Toronto',expectedDurationWeeks:'',expectedPausedDays:'',expectedPauseStartDate:'',expectedProgramTimezone:''};const result=profileChanges(profileEdit(raw),current,'c');assert.equal(result.durationWeeks,16);assert.equal(result.program,'New');assert.throws(()=>profileEdit({...raw,durationWeeks:'0'}));assert.throws(()=>profileEdit({...raw,programTimezone:'not-zone'}));assert.throws(()=>profileChanges(profileEdit(raw),{...current,durationWeeks:20},'c'));assert.throws(()=>profileChanges(profileEdit(raw),current,'foreign'));});

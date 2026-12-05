@@ -11,10 +11,12 @@ rows={"profile":[{"displayName":"Synthetic client","program":"Foundation","start
 import json
 model={"clientId":"synthetic-client","displayName":"Synthetic client","program":"Foundation","startDate":"2026-12-01","permissions":{k:True for k in ["viewProfile","editContact","viewCalendar","requestAppointment","viewPrograms","viewWorkouts","logTraining","completeWorkout","recordMeasurements","viewProgress","uploadPhotos","viewPhotos","uploadDocuments","viewResources","completeOnboarding","submitCheckins","viewCheckins","viewNutrition","logNutrition","viewSharedNotes","submitNotes","exportOwn"]},"rows":rows,"canSend":True}
 # Synthetic records are supplied by this offline-only host, never by the production bundle.
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
 from zoneinfo import ZoneInfo
 now=datetime.now(timezone.utc)
 day=now.astimezone(ZoneInfo('America/Toronto')).date().isoformat()
+rows['profile'][0].update({'program':'Stronger 40+','startDate':(now.astimezone(ZoneInfo('America/Toronto')).date()-timedelta(days=49)).isoformat(),'durationWeeks':16,'pausedDays':0,'pauseStartDate':'','programTimezone':'America/Toronto'})
+model.update({'program':rows['profile'][0]['program'],'startDate':rows['profile'][0]['startDate']})
 roster=[{'clientId':'synthetic-client','coachUid':'synthetic-coach','active':True}]
 assignments=[{'clientId':'synthetic-client','id':f'synthetic-occurrence-{i}','dueDate':day,'dueTime':'00:00'} for i in range(25)]
 completions=[{'clientId':'synthetic-client','assignmentId':r['id'],'completedAt':now.isoformat()} for r in assignments[:19]]
@@ -136,6 +138,7 @@ with sync_playwright() as p:
          expect(inner.locator("#main .metrics button")).to_have_count(4)
          expect(inner.locator("#main .hero.hybrid")).to_be_visible()
          expect(inner.locator(".hybrid-ring svg text")).to_have_text("76%")
+         expect(inner.locator("[data-r12-program-label]")).to_have_text("Stronger 40+ · Week 8 of 16")
          expect(inner.locator(".r12-strength-line")).to_be_visible()
         else:
          expect(inner.locator(".r12-home-week span")).to_have_count(7)
@@ -143,6 +146,7 @@ with sync_playwright() as p:
          expect(inner.locator(".r12-confirmed-records button")).to_have_count(6)
          expect(inner.locator(".r12-connected-client-hero")).to_be_visible()
          expect(inner.locator(".r12-home-status svg text").first).to_have_text("44%")
+         expect(inner.locator("[data-r12-program-label]")).to_have_text("Stronger 40+ · Week 8 of 16")
          expect(inner.locator(".r12-strength-line")).to_be_visible()
        if refpage is not None and width in (1440,390):capture_pair(refpage,page,role,width,mode,route)
       except Exception as exc:

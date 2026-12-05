@@ -25,6 +25,10 @@ const base='icareV4Tenants/tenant-a/';
   await assertFails(updateDoc(profile(foreign),{displayName:'Foreign override'}));
   await assertFails(updateDoc(profile(coach),{clientId:'other'}));
   await assertFails(updateDoc(profile(coach),{role:'coach'}));
+  const schedule={program:'New',startDate:'2026-12-01',durationWeeks:16,pausedDays:0,pauseStartDate:'',programTimezone:'America/Toronto'};
+  await assertFails(updateDoc(profile(client),schedule));await assertFails(updateDoc(profile(foreign),schedule));await assertFails(updateDoc(profile(coach),{durationWeeks:16}));
+  await assertSucceeds(updateDoc(profile(coach),schedule));const scheduled=await assertSucceeds(getDoc(profile(client)));if(scheduled.data().durationWeeks!==16)throw Error('Client schedule not synchronized');
+  await assertFails(updateDoc(profile(coach),{durationWeeks:0}));
   console.log('PASS: profile persistence and coach/client/tenant authorization against candidate emulator rules.');
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

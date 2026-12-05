@@ -56,7 +56,7 @@ try{
  // Early A2 review is intentionally separate from full acceptance.
  if(process.env.ICARE_VISUAL_A2==='1'){
   assert(process.env.ICARE_VISUAL_GALLERY_PATH,'A2 requires a gallery destination');
-  node('--test',join(here,'test-r12-analytics-contract.mjs'),join(here,'test-r12-dashboard-motion.mjs'));
+  node('--test',join(here,'test-r12-analytics-contract.mjs'),join(here,'test-r12-dashboard-motion.mjs'),join(here,'test-r12-profile-domain.mjs'),join(here,'test-r12-program-schedule.mjs'));
   run('python3',[join(here,'test-r12-release-modules-browser.py'),candidate]);
   run('python3',[join(here,'test-r12-dashboard-admin-browser.py'),candidate]);
   run('python3',[join(here,'test-r12-connected-shell-matrix.py'),candidate]);

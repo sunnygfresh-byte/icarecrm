@@ -73,6 +73,7 @@ const before=readFileSync(oldRules,'utf8');
 const tenant=before.lastIndexOf('  match /icareV4Tenants/{tenantId} {');
 assert(tenant>0);
 let tenantRules=before.slice(tenant);
+tenantRules=exact(tenantRules,"request.resource.data.keys().hasOnly(['clientId','displayName','program','startDate'])","request.resource.data.keys().hasOnly(['clientId','displayName','program','startDate','durationWeeks','pausedDays','pauseStartDate','programTimezone']) && (!request.resource.data.keys().hasAny(['durationWeeks','pausedDays','pauseStartDate','programTimezone']) || (request.resource.data.keys().hasAll(['durationWeeks','pausedDays','pauseStartDate','programTimezone']) && request.resource.data.program.size() > 0 && request.resource.data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.durationWeeks is int && request.resource.data.durationWeeks >= 1 && request.resource.data.durationWeeks <= 520 && request.resource.data.pausedDays is int && request.resource.data.pausedDays >= 0 && request.resource.data.pausedDays <= 3650 && request.resource.data.pauseStartDate is string && (request.resource.data.pauseStartDate == '' || request.resource.data.pauseStartDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) && request.resource.data.programTimezone is string && request.resource.data.programTimezone.size() > 0 && request.resource.data.programTimezone.size() <= 80))");
 const helpers=`
   function r12Managed(data) { return data.get('editorOrigin','') == 'r12-coach-editor'; }
   function r12RecordShape(data,cid,calendar) {
