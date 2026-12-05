@@ -53,6 +53,13 @@ try{
  assert(coach.includes('dashboardSummary(data,root)')&&coach.includes('adminTargets.get(form)!==data.clientId'));
  assert(readFileSync(join(candidate,'coach.js'),'utf8').includes('__icareScopedCoachCommunication'));
  assert.deepEqual(readdirSync(candidate).sort(),expected);
+ // Early A2 review is intentionally separate from full acceptance.
+ if(process.env.ICARE_VISUAL_A2==='1'){
+  assert(process.env.ICARE_VISUAL_GALLERY_PATH,'A2 requires a gallery destination');
+  run('python3',[join(here,'test-r12-connected-shell-matrix.py'),candidate]);
+  console.log('A2 home structural check complete; visual owner approval pending. No release eligibility.');
+  process.exitCode=0;
+ }else{
  // Run all independent regressions after a successful candidate build.
  for(const file of ['test-r12-client-native-browser.py','test-r12-media-browser.py','test-r12-dashboard-admin-browser.py','test-r12-cross-browser-media.py','test-r12-coach-editor-browser.py','test-r12-release-modules-browser.py','test-r12-connected-shell-matrix.py','test-r12-session-presentation.py'])check(file,()=>run('python3',[join(here,file),candidate]));
  check('PNG Worker',()=>node(join(here,'test-r12-media-access.mjs'),join(candidate,'_worker.js')));
@@ -76,4 +83,5 @@ try{
  const report={scope:'offline-only; not deployable',releaseEligible:false,sourceCommit:process.env.GITHUB_SHA||null,designSHA256:digest(readFileSync(locked)),zipSHA256:digest(readFileSync(zip)),files:expected,individualFileSHA256:Object.fromEntries(expected.map(name=>[name,digest(readFileSync(join(candidate,name)))])),rulesSHA256:digest(readFileSync(rules)),liveProvider:'NOT TESTED',nativeFullParity:'NOT VERIFIED',ownerApproval:'NOT REQUESTED',deployment:'NOT EXECUTED'};
  console.log(JSON.stringify(report));
  if(process.env.ICARE_OFFLINE_EVIDENCE_PATH)writeFileSync(process.env.ICARE_OFFLINE_EVIDENCE_PATH,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+ }
 }finally{rmSync(tmp,{recursive:true,force:true});}

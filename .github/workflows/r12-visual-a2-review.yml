@@ -1,0 +1,36 @@
+name: Proposal F A2 early visual review
+on:
+  push:
+    branches: [v4-r12-proposal-f-visual-repair-a2]
+permissions:
+  contents: read
+jobs:
+  home-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+        working-directory: proposed-f
+      - run: python3 -m pip install playwright && python3 -m playwright install chromium webkit --with-deps
+      - name: Download previously pinned beta archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download icare-beta-v4-multi-native-review --repo "$GITHUB_REPOSITORY" --pattern multi-coach-pages.zip
+      - name: Build and compare actual staged home shells with offline synthetic records
+        env:
+          ICARE_VISUAL_A2: '1'
+          ICARE_VISUAL_GALLERY_PATH: a2-visual-gallery
+        run: node proposed-f/multi-coach-review/implementation/r12-combined-offline.mjs multi-coach-pages.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a2-home-review-${{ github.sha }}
+          path: a2-visual-gallery
+          if-no-files-found: warn
+          retention-days: 7

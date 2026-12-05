@@ -10,7 +10,10 @@ origin="https://icare-beta-v4-multi.pages.dev"
 rows={"profile":[{"displayName":"Synthetic client","program":"Foundation","startDate":"2026-12-01"}],"contact":[{"phone":"5550100","goal":"Synthetic goal"}],"programs":[{"title":"Foundation"}],"workouts":[{"id":"synthetic-workout","title":"Synthetic workout"}],"calendar":[{"title":"Synthetic appointment","date":"2026-12-16","time":"10:00"}],"checkins":[],"messages":[],"nutritionLogs":[],"trainingLogs":[],"appointmentRequests":[],"measurements":[],"checkinReviews":[],"sharedNotes":[],"photoUploads":[],"documentUploads":[]}
 import json
 model={"clientId":"synthetic-client","displayName":"Synthetic client","program":"Foundation","startDate":"2026-12-01","permissions":{k:True for k in ["viewProfile","editContact","viewCalendar","requestAppointment","viewPrograms","viewWorkouts","logTraining","completeWorkout","recordMeasurements","viewProgress","uploadPhotos","viewPhotos","uploadDocuments","viewResources","completeOnboarding","submitCheckins","viewCheckins","viewNutrition","logNutrition","viewSharedNotes","submitNotes","exportOwn"]},"rows":rows,"canSend":True}
-routes=ROUTES
+a2=os.environ.get('ICARE_VISUAL_A2')=='1'
+routes={r:{'home':ROUTES[r]['home']} for r in ROUTES} if a2 else ROUTES
+widths=(1440,390) if a2 else WIDTHS
+expected_cases=2*len(widths)*2*sum(len(r) for r in routes.values())
 csp=None
 lines=(root/"_headers").read_text(encoding="utf8").splitlines()
 for i,line in enumerate(lines[:-1]):
@@ -74,7 +77,7 @@ with sync_playwright() as p:
    portal=page.frame_locator("#portal")
    frame=portal.frame_locator("#stage iframe")
    inner=frame if role=="coach" else frame.frame_locator("#mod")
-   for width in WIDTHS:
+   for width in widths:
     page.set_viewport_size({"width":width,"height":1000 if width>=768 else 844})
     for mode in ("light","dark"):
      portal.locator("#mode").select_option(mode)
@@ -82,6 +85,17 @@ with sync_playwright() as p:
       count+=1
       try:
        check_route(page,"#portal",role,route,mode,width,"synthetic-client")
+       if a2:
+        expect(inner.locator(".r12-home-detail-grid")).to_be_visible()
+        if role=="coach":
+         expect(inner.locator("#main .head")).to_be_visible()
+         expect(inner.locator("#main .week button")).to_have_count(7)
+         expect(inner.locator("#main .metrics button")).to_have_count(4)
+         expect(inner.locator("#main .hero.hybrid")).to_be_visible()
+        else:
+         expect(inner.locator(".r12-home-week span")).to_have_count(7)
+         expect(inner.locator(".r12-home-metrics button")).to_have_count(6)
+         expect(inner.locator(".r12-connected-client-hero")).to_be_visible()
        if refpage is not None and width in (1440,390):capture_pair(refpage,page,role,width,mode,route)
       except Exception as exc:
        failures.append((engine,role,width,mode,route,type(exc).__name__,str(exc)[:350]))
@@ -93,7 +107,7 @@ with sync_playwright() as p:
 for failure in failures:print("FAIL",failure,flush=True)
 print("Connected synthetic shell matrix:",count,"route/theme/viewport checks;",len(failures),"failures",flush=True)
 if gallery:
- expected={(r,w,m,k) for r in ROUTES for w in (1440,390) for m in ("light","dark") for k in ROUTES[r]}
+ expected={(r,w,m,k) for r in routes for w in (1440,390) for m in ("light","dark") for k in routes[r]}
  actual={(x["role"],x["width"],x["theme"],x["route"]) for x in pairs}
  complete=actual==expected and len(pairs)==len(expected)
  manifest={"scope":"synthetic offline comparison only; independent authenticated parity not verified","sourceCommit":os.environ.get("GITHUB_SHA"),"designSHA256":design_hash,"candidateStaticSHA256":{n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in ("scoped-coach.html","approved-client.html","coach.js","client.js")},"complete":complete,"pairs":pairs,"visualParity":"PENDING INDEPENDENT REVIEW","releaseEligible":False}
@@ -105,4 +119,4 @@ if gallery:
  (gallery/"index.html").write_text("".join(html),encoding="utf8")
  print("Synthetic visual gallery:",len(pairs),"of",len(expected),"comparison pairs; independent parity remains pending.",flush=True)
  if not complete:failures.append(("visual gallery","incomplete",len(pairs),len(expected)))
-if failures or count!=EXPECTED_CASES:sys.exit(1)
+if failures or count!=expected_cases:sys.exit(1)
