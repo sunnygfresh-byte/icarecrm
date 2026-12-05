@@ -73,6 +73,13 @@ def capture_pair(refpage,page,role,width,mode,route):
   components=[("hero",".hero.hybrid",".r12-connected-client-hero"),("strength",".grid .card:nth-child(1)",".r12-home-detail-grid section:nth-child(1)"),("priorities",".grid .card:nth-child(2)",".r12-home-detail-grid section:nth-child(2)"),("program",".grid .card:nth-child(3)",".r12-home-detail-grid section:nth-child(3)"),("messages",".grid .card:nth-child(4)",".r12-home-detail-grid section:nth-child(4)"),("metrics",".metrics",".r12-home-metrics")]
   def inspect(locator):
    return locator.evaluate("""e=>{const p=x=>{const c=getComputedStyle(x),r=x.getBoundingClientRect();return {fontFamily:c.fontFamily,fontSize:c.fontSize,fontWeight:c.fontWeight,lineHeight:c.lineHeight,letterSpacing:c.letterSpacing,color:c.color,backgroundColor:c.backgroundColor,width:r.width,height:r.height}};return {element:p(e),typography:[...e.querySelectorAll('h1,h2,h3,.eyebrow,.r12-hero-eyebrow,p,small,b,strong')].map(x=>({text:x.textContent.slice(0,120),...p(x)})),icons:[...e.querySelectorAll('h3 svg,.task svg,.r12-priorities svg,.stat-visual svg,.r12-metric-icon svg')].map(x=>({viewBox:x.getAttribute('viewBox'),geometry:[...x.querySelectorAll('path,circle,rect')].map(y=>[y.tagName,y.getAttribute('d'),y.getAttribute('cx'),y.getAttribute('cy'),y.getAttribute('r'),y.getAttribute('x'),y.getAttribute('y'),y.getAttribute('width'),y.getAttribute('height'),y.getAttribute('stroke-width')]),...p(x)}))}}""")
+  # Capture initial greeting geometry before component screenshots scroll independent documents.
+  ref_origin=refpage.locator("#stage iframe").bounding_box()
+  cand_origin=page.frame_locator("#portal").locator("#stage iframe").bounding_box()
+  rg=ref_frame.locator(".greeting").first.bounding_box()
+  cg=cand_frame.locator(".r12-client-greeting").bounding_box()
+  geometry={"reference":{"x":rg["x"]-ref_origin["x"],"y":rg["y"]-ref_origin["y"],"width":rg["width"]},"candidate":{"x":cg["x"]-cand_origin["x"],"y":cg["y"]-cand_origin["y"],"width":cg["width"]}}
+  outer=page.frame_locator("#portal").frame_locator("#stage iframe").locator("#mod").evaluate("""e=>{const s=getComputedStyle(e);return {border:s.borderTopWidth,radius:s.borderRadius,shadow:s.boxShadow,background:s.backgroundColor}}""")
   records=[]
   for label,ls,rs in components:
    l,r=ref_frame.locator(ls).first,cand_frame.locator(rs).first
@@ -98,14 +105,16 @@ def capture_pair(refpage,page,role,width,mode,route):
   greeting=cand_frame.locator(".r12-client-greeting")
   state=greeting.evaluate("""e=>{const ancestors=[];for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement){const s=getComputedStyle(p);ancestors.push({tag:p.tagName,id:p.id,classes:p.className,border:s.borderTopWidth,padding:s.padding,background:s.backgroundColor,backgroundImage:s.backgroundImage,shadow:s.boxShadow,radius:s.borderRadius});}const hero=document.querySelector('.r12-connected-client-hero'),tile=document.querySelector('.r12-home-tile'),week=document.querySelector('.r12-home-week');const card=x=>{const s=getComputedStyle(x);return {border:parseFloat(s.borderTopWidth),radius:parseFloat(s.borderTopLeftRadius),background:s.backgroundColor,backgroundImage:s.backgroundImage};};const visible=x=>!!(x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden'&&getComputedStyle(x).display!=='none');return {active:getComputedStyle(e).getPropertyValue('--r12-a10-open-canvas').trim()==='1',ancestors,avatarVisible:[...document.querySelectorAll('body *')].some(x=>x.children.length===0&&x.textContent.trim()==='SM'&&visible(x)),hero:card(hero),tile:card(tile),week:card(week)};}""")
   target=width==390 and mode=="dark"
-  ref_origin=refpage.locator("#stage iframe").bounding_box()
-  cand_origin=page.frame_locator("#portal").locator("#stage iframe").bounding_box()
-  rg=ref_frame.locator(".greeting").first.bounding_box();cg=greeting.bounding_box()
-  geometry={"reference":{"x":rg["x"]-ref_origin["x"],"y":rg["y"]-ref_origin["y"],"width":rg["width"]},"candidate":{"x":cg["x"]-cand_origin["x"],"y":cg["y"]-cand_origin["y"],"width":cg["width"]}}
-  (gallery/(key+"-outer-canvas-audit.json")).write_text(json.dumps({"scope":"client home, dark mobile only","target":target,"computed":state,"greetingGeometry":geometry},indent=2),encoding="utf8")
+  (gallery/(key+"-outer-canvas-audit.json")).write_text(json.dumps({"scope":"client home, dark mobile only","target":target,"computed":state,"outerFrame":outer,"greetingGeometry":geometry},indent=2),encoding="utf8")
   assert state["active"]==target,"A10 dark-mobile rule leaked or failed to activate"
   if target:
    assert not state["avatarVisible"],"Legacy SM avatar remains visible"
+   assert outer["border"]=="0px" and outer["radius"]=="0px" and outer["shadow"]=="none" and outer["background"]=="rgba(0, 0, 0, 0)",f"Outer iframe still decorated: {outer}"
+   for record in records:
+    l,r=record["reference"]["element"],record["candidate"]["element"]
+    assert abs(l["width"]-r["width"])<=4,f"Component width differs: {record['component']} {l['width']} {r['width']}"
+    if record["component"] in ("hero","metrics"):
+     assert abs(l["height"]-r["height"])<=16,f"Component height differs: {record['component']} {l['height']} {r['height']}"
    assert all(a["border"]=="0px" and a["padding"]=="0px" and a["shadow"]=="none" and a["radius"]=="0px" and a["background"]=="rgba(0, 0, 0, 0)" and a["backgroundImage"]=="none" for a in state["ancestors"]),f"Outer wrapper not transparent: {state['ancestors']}"
    assert all(state[k]["border"]>0 and state[k]["radius"]>0 for k in ("hero","tile","week")),"Independent card border/radius lost"
    assert abs(geometry["reference"]["x"]-geometry["candidate"]["x"])<=3 and abs(geometry["reference"]["width"]-geometry["candidate"]["width"])<=6,f"Greeting horizontal alignment differs: {geometry}"

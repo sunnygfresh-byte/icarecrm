@@ -45,6 +45,8 @@ export function connectReleaseModules(directory){
   });
  });
  edit('approved-client.html',s=>{
+  const app=/(<script id="app" type="application\/json">)([\s\S]*?)(<\/script>)/;assert(app.test(s));
+  s=s.replace(app,(_,a,b,c)=>{let html=JSON.parse(b);html=exact(html,'</head>',"<style id=\"r12-a11-client-dark-outer-frame\">@media(max-width:480px){html body.proposal.client.dark.momentum-home #main>iframe#mod.module{box-sizing:border-box!important;border:0!important;outline:0!important;box-shadow:none!important;border-radius:0!important;background:transparent!important;padding:0!important}html body.proposal.client.dark.momentum-home #main>iframe#mod.module::before,html body.proposal.client.dark.momentum-home #main>iframe#mod.module::after{content:none!important}}</style></head>");return a+JSON.stringify(html).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c;});
   const re=/(<script id="legacy" type="application\/json">)([\s\S]*?)(<\/script>)/;assert(re.test(s));
   return s.replace(re,(_,a,b,c)=>{
    const data=JSON.parse(b);
