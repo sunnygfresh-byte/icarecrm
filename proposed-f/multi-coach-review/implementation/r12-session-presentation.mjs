@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 export function connectSessionPresentation(directory){
  const edit=(file,fn)=>{const p=join(directory,file);writeFileSync(p,fn(readFileSync(p,'utf8')));};
@@ -36,7 +37,13 @@ export function connectSessionPresentation(directory){
   const re=/(<script id="app" type="application\/json">)([\s\S]*?)(<\/script>)/;
   assert(re.test(s));return s.replace(re,(_,a,b,c)=>{
    let js=JSON.parse(b);
-   js=exact(js,"return nativeRoute(id==='home'?'clients':id);","const result=nativeRoute(id==='home'?'clients':id);if(id==='home'){selected='home';document.body.classList.add('momentum-home');document.body.classList.remove('momentum-module');navs();const hd=document.querySelector('#main > .official-module-head');if(hd&&typeof brandMarkup==='function'){hd.className='head';hd.innerHTML='<div class=\"mobilebrand\">'+brandMarkup()+'</div><button type=\"button\" class=\"search\" data-route=\"clients\">Open your profile</button><div class=\"profile\"><button type=\"button\" class=\"iconbtn\" data-route=\"messages\" aria-label=\"Notifications\">♧</button><button type=\"button\" class=\"iconbtn\" data-help aria-label=\"Help\">?</button></div>';if(typeof brandHome==='function')brandHome();if(typeof fInstallControls==='function')fInstallControls();}}return result;");
+   const locked=readFileSync(new URL('../../revision12/client.html',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+   const manifest=JSON.parse(readFileSync(new URL('../../revision12/manifest.json',import.meta.url),'utf8'));
+   assert.equal(createHash('sha256').update(locked).digest('hex'),manifest.files['client.html'],'Locked reference changed');
+   const css=[...locked.matchAll(/<style(?:\s[^>]*)?>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n');
+   const native=readFileSync(new URL('r12-native-client-visual.js',import.meta.url),'utf8');
+   js=exact(js,'function home(){','const r12LockedClientCSS='+JSON.stringify(css).replace(/</g,'\\u003c')+';\n'+native+'\nfunction home(){');
+   js=exact(js,"return nativeRoute(id==='home'?'clients':id);","const result=nativeRoute(id==='home'?'clients':id);if(id==='home'){selected='home';document.body.classList.add('momentum-home');document.body.classList.remove('momentum-module');navs();const hd=document.querySelector('#main > .official-module-head');if(hd&&typeof brandMarkup==='function'){hd.className='head';hd.innerHTML='<div class=\"mobilebrand\">'+brandMarkup()+'</div><button type=\"button\" class=\"search\" data-route=\"clients\">Open your profile</button><div class=\"profile\"><button type=\"button\" class=\"iconbtn\" data-route=\"messages\" aria-label=\"Notifications\">♧</button><button type=\"button\" class=\"iconbtn\" data-help aria-label=\"Help\">?</button></div>';if(typeof brandHome==='function')brandHome();if(typeof fInstallControls==='function')fInstallControls();}r12MountNativeClientHome();}return result;");
    return a+JSON.stringify(js).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c;
   });
  });

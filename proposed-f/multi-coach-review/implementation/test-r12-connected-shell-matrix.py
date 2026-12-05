@@ -69,10 +69,24 @@ def capture_pair(refpage,page,role,width,mode,route):
  if role=="client" and route=="home":
   import base64,re
   ref_frame=refpage.frame_locator("#stage iframe")
-  cand_frame=page.frame_locator("#portal").frame_locator("#stage iframe").frame_locator("#mod")
+  outer_frame=page.frame_locator("#portal").frame_locator("#stage iframe")
+  inner_frame=outer_frame.frame_locator("#mod")
+  native_target=width==390 and mode=="dark"
+  cand_frame=outer_frame if native_target else inner_frame
+  if native_target:
+   expect(outer_frame.locator("[data-r12-native-home].greeting")).to_be_visible()
+   # The native surface is the real visible connected UI, not an image or reference fixture.
+   page.frame_locator("#portal").locator("#stage iframe").screenshot(path=str(after),animations="disabled",timeout=15000)
+   with Image.open(before) as left,Image.open(after) as right:
+    left,right=left.convert("RGB"),right.convert("RGB")
+    if left.size==right.size:
+     delta=ImageChops.difference(left,right);ImageEnhance.Contrast(delta).enhance(2).save(diff)
+     changed=sum(1 for px in delta.getdata() if px!=(0,0,0))*100/(left.width*left.height)
+
   components=[("hero",".hero.hybrid",".r12-connected-client-hero"),("strength",".grid .card:nth-child(1)",".r12-home-detail-grid section:nth-child(1)"),("priorities",".grid .card:nth-child(2)",".r12-home-detail-grid section:nth-child(2)"),("program",".grid .card:nth-child(3)",".r12-home-detail-grid section:nth-child(3)"),("messages",".grid .card:nth-child(4)",".r12-home-detail-grid section:nth-child(4)"),("metrics",".metrics",".r12-home-metrics")]
+  if native_target: components=[(label,ls,rs.replace(" section:nth-child"," article:nth-child")) for label,ls,rs in components]
   def inspect(locator):
-   return locator.evaluate("""e=>{const p=x=>{const c=getComputedStyle(x),r=x.getBoundingClientRect();return {fontFamily:c.fontFamily,fontSize:c.fontSize,fontWeight:c.fontWeight,lineHeight:c.lineHeight,letterSpacing:c.letterSpacing,color:c.color,backgroundColor:c.backgroundColor,width:r.width,height:r.height}};return {element:p(e),typography:[...e.querySelectorAll('h1,h2,h3,.eyebrow,.r12-hero-eyebrow,p,small,b,strong')].map(x=>({text:x.textContent.slice(0,120),...p(x)})),icons:[...e.querySelectorAll('h3 svg,.task svg,.r12-priorities svg,.stat-visual svg,.r12-metric-icon svg')].map(x=>({viewBox:x.getAttribute('viewBox'),geometry:[...x.querySelectorAll('path,circle,rect')].map(y=>[y.tagName,y.getAttribute('d'),y.getAttribute('cx'),y.getAttribute('cy'),y.getAttribute('r'),y.getAttribute('x'),y.getAttribute('y'),y.getAttribute('width'),y.getAttribute('height'),y.getAttribute('stroke-width')]),...p(x)}))}}""")
+   return locator.evaluate("""e=>{const p=x=>{const c=getComputedStyle(x),r=x.getBoundingClientRect();return {fontFamily:c.fontFamily,fontSize:c.fontSize,fontWeight:c.fontWeight,lineHeight:c.lineHeight,letterSpacing:c.letterSpacing,color:c.color,backgroundColor:c.backgroundColor,backgroundImage:c.backgroundImage,borderRadius:c.borderRadius,borderColor:c.borderColor,padding:c.padding,margin:c.margin,boxShadow:c.boxShadow,gap:c.gap,width:r.width,height:r.height}};return {element:p(e),typography:[...e.querySelectorAll('h1,h2,h3,.eyebrow,.r12-hero-eyebrow,p,small,b,strong')].map(x=>({text:x.textContent.slice(0,120),...p(x)})),icons:[...e.querySelectorAll('h3 svg,.task svg,.r12-priorities svg,.stat-visual svg,.r12-metric-icon svg')].map(x=>({viewBox:x.getAttribute('viewBox'),geometry:[...x.querySelectorAll('path,circle,rect')].map(y=>[y.tagName,y.getAttribute('d'),y.getAttribute('cx'),y.getAttribute('cy'),y.getAttribute('r'),y.getAttribute('x'),y.getAttribute('y'),y.getAttribute('width'),y.getAttribute('height'),y.getAttribute('stroke-width')]),...p(x)}))}}""")
   # Capture initial greeting geometry before component screenshots scroll independent documents.
   ref_origin=refpage.locator("#stage iframe").bounding_box()
   cand_origin=page.frame_locator("#portal").locator("#stage iframe").bounding_box()
@@ -102,10 +116,16 @@ def capture_pair(refpage,page,role,width,mode,route):
    assert rc["size"]==lc["size"] and rc["position"]==lc["position"] and rc["opacity"]==lc["opacity"] and rc["mask"]==lc["mask"] and rc["composite"]==lc["composite"], f"Desktop crop differs: {lc} {rc}"
   (gallery/(key+"-hero-position.json")).write_text(json.dumps({"reference":lc,"candidate":rc,"photoSHA256":lh,"desktopCropVerified":width==1440,"mobilePolicy":"A7 candidate visual baseline; only label changes"},indent=2),encoding="utf8")
   # A10: verify the new home-only dark-mobile canvas rule without altering any approved source.
-  greeting=cand_frame.locator(".r12-client-greeting")
+  greeting=inner_frame.locator(".r12-client-greeting")
   state=greeting.evaluate("""e=>{const ancestors=[];for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement){const s=getComputedStyle(p);ancestors.push({tag:p.tagName,id:p.id,classes:p.className,border:s.borderTopWidth,padding:s.padding,background:s.backgroundColor,backgroundImage:s.backgroundImage,shadow:s.boxShadow,radius:s.borderRadius});}const hero=document.querySelector('.r12-connected-client-hero'),tile=document.querySelector('.r12-home-tile'),week=document.querySelector('.r12-home-week');const card=x=>{const s=getComputedStyle(x);return {border:parseFloat(s.borderTopWidth),radius:parseFloat(s.borderTopLeftRadius),background:s.backgroundColor,backgroundImage:s.backgroundImage};};const visible=x=>!!(x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden'&&getComputedStyle(x).display!=='none');return {active:getComputedStyle(e).getPropertyValue('--r12-a10-open-canvas').trim()==='1',ancestors,avatarVisible:[...document.querySelectorAll('body *')].some(x=>x.children.length===0&&x.textContent.trim()==='SM'&&visible(x)),hero:card(hero),tile:card(tile),week:card(week)};}""")
   target=width==390 and mode=="dark"
   (gallery/(key+"-outer-canvas-audit.json")).write_text(json.dumps({"scope":"client home, dark mobile only","target":target,"computed":state,"outerFrame":outer,"greetingGeometry":geometry},indent=2),encoding="utf8")
+  (gallery/(key+"-component-audit.json")).write_text(json.dumps({"photoSHA256":lh,"candidatePhotoSHA256":rh,"components":records,"nativeReferenceCss":native_target},indent=2),encoding="utf8")
+  if native_target:
+   nav=outer_frame.locator("body").evaluate("e=>e.ownerDocument.defaultView.__r12NativeNavAudit")
+   (gallery/(key+"-navigation-audit.json")).write_text(json.dumps(nav,indent=2),encoding="utf8")
+   assert nav and nav["before"]==nav["after"],"Navigation styling or geometry changed"
+   assert outer_frame.locator("[data-r12-native-home]").count()>=4
   assert state["active"]==target,"A10 dark-mobile rule leaked or failed to activate"
   if target:
    assert not state["avatarVisible"],"Legacy SM avatar remains visible"
@@ -119,7 +139,7 @@ def capture_pair(refpage,page,role,width,mode,route):
    assert all(state[k]["border"]>0 and state[k]["radius"]>0 for k in ("hero","tile","week")),"Independent card border/radius lost"
    assert abs(geometry["reference"]["x"]-geometry["candidate"]["x"])<=3 and abs(geometry["reference"]["width"]-geometry["candidate"]["width"])<=6,f"Greeting horizontal alignment differs: {geometry}"
    assert abs(geometry["reference"]["y"]-geometry["candidate"]["y"])<=12,f"Greeting vertical alignment differs: {geometry}"
-  (gallery/(key+"-component-audit.json")).write_text(json.dumps({"photoSHA256":lh,"candidatePhotoSHA256":rh,"components":records,"mobileTypography":"A6 candidate is owner-selected; reference differences may be authorized"},indent=2),encoding="utf8")
+
  pairs.append({"pixelDifference":diff.name if diff else None,"rawChangedPixelPercent":round(changed,3) if changed is not None else None,"role":role,"width":width,"theme":mode,"route":route,"reference":before.name,"candidate":after.name,"referenceSHA256":hashlib.sha256(before.read_bytes()).hexdigest(),"candidateSHA256":hashlib.sha256(after.read_bytes()).hexdigest()})
 
 with sync_playwright() as p:
