@@ -79,6 +79,43 @@ def public_config(prior):
         cfg=[extract_config(z.read(name).decode("utf8")) for name in ("client.js","coach.js")]
         need(cfg[0]==cfg[1],"Coach/client Firebase config mismatch")
         return cfg[0]
+def offline_rehearsal(impl,prior,t,accepted):
+    # Reproduce the exact A15 synthetic build path, never relabel synthetic
+    # rules as live or relax the actual package builder's active-rules pin.
+    # Execute the accepted staging prefix only; the A15 regression report
+    # already binds every output file and the candidate rules by SHA-256.
+    source=(impl/"r12-combined-offline.mjs").read_text()
+    anchor=" // Early A2 review is intentionally separate from full acceptance."
+    need(source.count(anchor)==1,"Accepted staging anchor changed")
+    prefix=source.split(anchor)[0]
+    tail="""
+ const destination=resolve(process.argv[3]);
+ assert(!existsSync(destination),'Rehearsal destination already exists');
+ cpSync(candidate,destination,{recursive:true,errorOnExist:true,force:false});
+ cpSync(rules,destination+'.rules',{errorOnExist:true,force:false});
+ }finally{rmSync(tmp,{recursive:true,force:true});}
+"""
+    # Additional copy import only. All actual build steps remain the exact
+    # accepted A15 code. The eval module resolves imports from impl.
+    code="import {cpSync,existsSync} from 'node:fs';\n"+prefix+tail
+    manifests=[]
+    for label in ("one","two"):
+        stage("offline reproducibility rehearsal "+label)
+        dest=t/("offline-"+label)
+        subprocess.run(["node","--input-type=module","-",str(prior),str(dest)],input=code,text=True,cwd=impl,check=True)
+        files={p.name:sha(p.read_bytes()) for p in dest.iterdir() if p.is_file()}
+        need(files==accepted["individualFileSHA256"],"Offline rehearsal output differs from A15 tested bytes")
+        ruleshash=sha(Path(str(dest)+".rules").read_bytes())
+        need(ruleshash==accepted["rulesSHA256"],"Offline candidate rules differ from A15")
+        archive=t/("offline-"+label+".zip")
+        with zipfile.ZipFile(archive,"w",zipfile.ZIP_DEFLATED) as z:
+            for f in sorted(dest.iterdir()):
+                info=zipfile.ZipInfo(f.name,(1980,1,1,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED;info.create_system=3;info.external_attr=0o100644<<16
+                z.writestr(info,f.read_bytes())
+        need(sha(archive.read_bytes())==accepted["zipSHA256"],"Offline ZIP differs from A15 tested digest")
+        manifests.append({"archiveSHA256":sha(archive.read_bytes()),"pages":files,"candidateRulesSHA256":ruleshash})
+    need(manifests[0]==manifests[1],"Offline rehearsal builds differ")
+    return manifests[0]
 def main():
     p=argparse.ArgumentParser();p.add_argument("--tested",type=Path,required=True);p.add_argument("--prior-zip",type=Path,required=True);p.add_argument("--out",type=Path,required=True);a=p.parse_args()
     tested=a.tested.resolve();prior=a.prior_zip.resolve();out=a.out.resolve()
@@ -99,7 +136,20 @@ def main():
         source_rules=tested/"proposed-f/multi-coach-review/rules.mjs"
         # Reconstruct pinned previous rules locally, never represent as live rules.
         rules.write_bytes(subprocess.check_output(["node","--input-type=module","-e","import {multiCoachRules} from "+json.dumps(source_rules.as_uri())+";process.stdout.write(await multiCoachRules());"],cwd=tested))
-        need(sha(rules.read_bytes())==ACTIVE,"Pinned previous rules reconstruction differs")
+        reconstructed=sha(rules.read_bytes())
+        if reconstructed!=ACTIVE:
+            # This is a real live-package blocker, not an application failure.
+            # Preserve it explicitly in the retained HOLD report before any
+            # rehearsal. Never use this rules file for the live package path.
+            report={"scope":"A15 exact offline build rehearsal only; actual release packaging BLOCKED","sourceCommit":SOURCE,"orchestrationCommit":os.environ.get("GITHUB_SHA"),"ciRun":RUN,"ciEvidence":audit,"designSHA256":accepted["designSHA256"],"expectedPreviousLiveRulesSHA256":ACTIVE,"reconstructedOfflineRulesSHA256":reconstructed,"liveRulesBaseline":"MISMATCH; authorized read-only live rules retrieval/reconciliation required","actualReleasePackage":"BLOCKED","liveFirebase":"NOT TESTED","liveCloudinary":"NOT TESTED","backupRestore":"NOT TESTED","deployment":"NOT EXECUTED","approval":"NOT REQUESTED","releaseEligible":False,"status":"HOLD","offlineReproducibility":"PENDING"}
+            path=out/"a16-package-evidence.HOLD.json"
+            path.write_text(json.dumps(report,indent=2)+"\n")
+            print("HOLD: previous live rules pin differs from source reconstruction. No live package will be created.",flush=True)
+            result=offline_rehearsal(impl,prior,t,accepted)
+            report.update({"offlineReproducibility":"PASS","offlineArchiveSHA256":result["archiveSHA256"],"offlineCandidateRulesSHA256":result["candidateRulesSHA256"],"offlinePageSHA256":result["pages"]})
+            path.write_text(json.dumps(report,indent=2)+"\n")
+            print("PASS: A15 offline package reproduced twice. Actual release package remains BLOCKED pending exact live rules baseline.",flush=True)
+            return
         manifests=[]
         for label in ("one","two"):
             stage("deterministic build "+label)

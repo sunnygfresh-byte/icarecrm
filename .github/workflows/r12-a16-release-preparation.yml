@@ -8,7 +8,7 @@ permissions:
   deployments: read
 jobs:
   exact-package:
-    name: A15 provenance, double-build determinism and package integrity
+    name: A15 provenance and reproducibility (live package HOLD)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
