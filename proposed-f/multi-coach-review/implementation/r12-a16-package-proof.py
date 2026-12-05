@@ -11,8 +11,10 @@ BRANCH="v4-r12-proposal-f-visual-repair-a2"
 WORKFLOW=".github/workflows/r12-combined-engineering-review.yml"
 PRIOR="2fafb6367ff9eebca54ab43a2c064498dbae1c7d3657be7cc239f46878901707"
 ACTIVE="f7834c74dd6a22ca2d103ae03a39726c4b6b14bfdb21dc47abfc8ed67de56efd"
+class SafeGateError(ValueError):pass
 def need(ok,msg):
-    if not ok:raise ValueError(msg)
+    if not ok:raise SafeGateError(msg)
+def stage(name):print("A16 stage: "+name,flush=True)
 def sha(b):return hashlib.sha256(b).hexdigest()
 def gh(endpoint,raw=False):
     b=subprocess.check_output(["gh","api","repos/"+REPO+"/"+endpoint],stderr=subprocess.DEVNULL)
@@ -23,36 +25,57 @@ def evidence(impl):
     op=load(impl/"r12-operational-acceptance.py","operational")
     # A15 is the exact, specifically authorized visual repair branch, not main.
     op.BRANCH=BRANCH
+    stage("A15 CI provenance")
     run=gh("actions/runs/"+str(RUN));jobs=gh("actions/runs/"+str(RUN)+"/jobs")["jobs"]
-    op.verify_ci(run,jobs,SOURCE)
+    try:op.verify_ci(run,jobs,SOURCE)
+    except ValueError as e:raise SafeGateError("A15 CI provenance: "+str(e)) from None
+    stage("A15 retained evidence metadata")
     items=gh("actions/runs/"+str(RUN)+"/artifacts?per_page=100")["artifacts"]
     found=[x for x in items if x["name"]=="r12-offline-evidence-"+SOURCE and not x["expired"]]
     need(len(found)==1,"Unique A15 evidence missing")
     a=found[0];need(0<a["size_in_bytes"]<=10_000_000,"Evidence size")
-    raw=gh("actions/artifacts/"+str(a["id"])+"/zip",True)
-    need(len(raw)<=10_000_000 and a["digest"]=="sha256:"+sha(raw),"Evidence archive digest")
+    need(a["id"]==15918007408 and a["digest"]=="sha256:62b98a0508703b3255de8a6bf58eb6abf09ff142c37a5ac8bc523762732b5371","Unexpected A15 evidence artifact identity")
+    stage("A15 artifact byte integrity")
+    # Explicit API binary accept and version headers; do not decode ZIP bytes as text.
+    raw=subprocess.check_output(["gh","api","-H","Accept: application/octet-stream","-H","X-GitHub-Api-Version: 2022-11-28","repos/"+REPO+"/actions/artifacts/"+str(a["id"])+"/zip"],stderr=subprocess.DEVNULL)
+    need(len(raw)<=10_000_000 and a["digest"]=="sha256:"+sha(raw),"A15 evidence ZIP byte digest mismatch")
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         local=z.read("r12-offline-evidence.json")
-    audit=op.verify_artifact_bytes(a,raw,SOURCE,local)
+    try:audit=op.verify_artifact_bytes(a,raw,SOURCE,local)
+    except ValueError as e:raise SafeGateError("A15 evidence validation: "+str(e)) from None
+    stage("A15 evidence verified")
     return op,local,audit
+def extract_config(s):
+    # The bundled SDK can contain other example app identifiers. Prefer values
+    # assigned to the named Firebase config fields near the exact beta domain.
+    field=lambda name,pattern: re.compile(r'(?<![\w$])(?:["\x27]'+name+r'["\x27]|'+name+r')\s*:\s*["\x27]('+pattern+r')["\x27]')
+    key=field("apiKey",r"AIza[A-Za-z0-9_-]{20,60}")
+    app=field("appId",r"1:\d+:web:[a-f0-9]+")
+    domain=field("authDomain",r"icare-beta-v4\.firebaseapp\.com")
+    project=field("projectId",r"icare-beta-v4")
+    candidates=set()
+    for m in domain.finditer(s):
+        for start,end in [(s.rfind("{",max(0,m.start()-800),m.start()),s.find("}",m.end(),min(len(s),m.end()+800)))]:
+            if start<0 or end<0:continue
+            block=s[start:end+1]
+            keys=set(key.findall(block));ids=set(app.findall(block))
+            if project.search(block) and len(keys)==len(ids)==1:candidates.add((next(iter(keys)),next(iter(ids))))
+    if not candidates:
+        keys=set(key.findall(s));ids=set(app.findall(s))
+        if domain.search(s) and project.search(s) and len(keys)==len(ids)==1:candidates.add((next(iter(keys)),next(iter(ids))))
+    need(len(candidates)==1,"Pinned beta web config ambiguous or missing; requires authorized config reconciliation")
+    k,i=next(iter(candidates))
+    return dict(apiKey=k,appId=i,authDomain="icare-beta-v4.firebaseapp.com",projectId="icare-beta-v4")
 def public_config(prior):
-    # Recover only the already-published Firebase web configuration from the
-    # checksum-pinned baseline. No service account, passwords or API secrets.
     with zipfile.ZipFile(prior) as z:
         need(z.testzip() is None,"Pinned archive invalid")
-        cfg=[]
-        for name in ("client.js","coach.js"):
-            s=z.read(name).decode("utf8")
-            need("icare-beta-v4.firebaseapp.com" in s and "icare-beta-v4" in s,"Wrong project in baseline")
-            keys=set(re.findall(r'["\x27](AIza[A-Za-z0-9_-]{20,60})["\x27]',s))
-            ids=set(re.findall(r'["\x27](1:\d+:web:[a-f0-9]+)["\x27]',s))
-            need(len(keys)==len(ids)==1,"Ambiguous public configuration; operator input required")
-            cfg.append(dict(apiKey=next(iter(keys)),appId=next(iter(ids)),authDomain="icare-beta-v4.firebaseapp.com",projectId="icare-beta-v4"))
+        cfg=[extract_config(z.read(name).decode("utf8")) for name in ("client.js","coach.js")]
         need(cfg[0]==cfg[1],"Coach/client Firebase config mismatch")
         return cfg[0]
 def main():
     p=argparse.ArgumentParser();p.add_argument("--tested",type=Path,required=True);p.add_argument("--prior-zip",type=Path,required=True);p.add_argument("--out",type=Path,required=True);a=p.parse_args()
     tested=a.tested.resolve();prior=a.prior_zip.resolve();out=a.out.resolve()
+    stage("exact A15 checkout and pinned baseline")
     need(subprocess.check_output(["git","rev-parse","HEAD"],cwd=tested,text=True).strip()==SOURCE,"Wrong source checkout")
     need(sha(prior.read_bytes())==PRIOR,"Pinned prior archive changed")
     impl=tested/"proposed-f/multi-coach-review/implementation"
@@ -60,8 +83,11 @@ def main():
     out.mkdir(parents=True,exist_ok=False)
     with tempfile.TemporaryDirectory(prefix="r12-a16-private-") as t:
         t=Path(t);ep=t/"offline.json";ep.write_bytes(local)
-        accepted=op.master.check_offline(ep,SOURCE)
+        stage("offline evidence schema and public web configuration")
+        try:accepted=op.master.check_offline(ep,SOURCE)
+        except ValueError as e:raise SafeGateError("Offline evidence: "+str(e)) from None
         cfg=t/"public-config.json";cfg.write_text(json.dumps(public_config(prior)),encoding="utf8")
+        stage("reconstruct previous pinned rules")
         rules=t/"baseline.rules"
         source_rules=tested/"proposed-f/multi-coach-review/rules.mjs"
         # Reconstruct pinned previous rules locally, never represent as live rules.
@@ -69,10 +95,12 @@ def main():
         need(sha(rules.read_bytes())==ACTIVE,"Pinned previous rules reconstruction differs")
         manifests=[]
         for label in ("one","two"):
+            stage("deterministic build "+label)
             dest=t/label
             subprocess.run([sys.executable,str(impl/"prepare-r12-review-package.py"),"--prior-zip",str(prior),"--public-config",str(cfg),"--active-rules",str(rules),"--out",str(dest)],cwd=tested,check=True)
             m=op.master.package.verify_review(dest)
-            op.master.check_candidate_files(accepted,m)
+            try:op.master.check_candidate_files(accepted,m)
+            except ValueError as e:raise SafeGateError("Tested static hashes: "+str(e)) from None
             need(m["candidateRulesSHA256"]==accepted["rulesSHA256"],"Candidate rules not identical to tested rules")
             manifests.append(m)
         need(manifests[0]==manifests[1],"Two package builds differ")
@@ -84,5 +112,7 @@ def main():
     print("PASS: exact accepted source, verified A15 evidence, deterministic package twice, static and rule hashes matched. Private temporary archives removed. HOLD.")
 if __name__=="__main__":
     try:main()
+    except SafeGateError as e:
+        print("BLOCKED: "+str(e)+". No deployment or rules change.",file=sys.stderr);sys.exit(1)
     except Exception as e:
         print("BLOCKED: "+type(e).__name__+"; inspect redacted stage output. No deployment or rules change.",file=sys.stderr);sys.exit(1)

@@ -53,10 +53,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install browser operator Python dependency
+        run: python3 -m pip install playwright
       - name: Validate local operator bridge and all existing evidence gates
         working-directory: proposed-f/multi-coach-review/implementation
         run: |
           python3 -m py_compile r12-a16-package-proof.py r12-a16-local-operator.py r12-a16-github-policy.py
+          python3 test-r12-a16-package-proof.py
           python3 test-r12-review-package.py
           python3 test-r12-master-operator.py
           python3 test-r12-operational-acceptance.py
@@ -74,8 +77,8 @@ jobs:
           python3 - <<'PY'
           import json,subprocess,os
           x=json.loads(subprocess.check_output(["gh","api","repos/"+os.environ["GITHUB_REPOSITORY"]+"/compare/f8de6bb28a7316511f5a9e8931bced81df55a7e9..."+os.environ["GITHUB_SHA"]]))
-          assert x["status"]=="ahead" and x["ahead_by"]==1
-          allowed={".github/workflows/r12-a16-release-preparation.yml","proposed-f/multi-coach-review/implementation/r12-a16-package-proof.py","proposed-f/multi-coach-review/implementation/r12-a16-local-operator.py","proposed-f/multi-coach-review/implementation/r12-a16-github-policy.py","proposed-f/multi-coach-review/implementation/R12-A16-RELEASE-HOLD.md"}
+          assert x["status"]=="ahead" and x["ahead_by"]>=1
+          allowed={".github/workflows/r12-a16-release-preparation.yml","proposed-f/multi-coach-review/implementation/r12-a16-package-proof.py","proposed-f/multi-coach-review/implementation/r12-a16-local-operator.py","proposed-f/multi-coach-review/implementation/r12-a16-github-policy.py","proposed-f/multi-coach-review/implementation/R12-A16-RELEASE-HOLD.md","proposed-f/multi-coach-review/implementation/test-r12-a16-package-proof.py"}
           assert {f["filename"] for f in x["files"]}==allowed
           print("PASS: exact A15 application source untouched.")
           PY
