@@ -15,7 +15,7 @@ SNAPSHOT="""a=>{
   const main=inner.querySelector(a.role==='coach'?'#main':'main');
   if(!main||!main.getClientRects().length||inner.defaultView.getComputedStyle(main).visibility==='hidden')return false;
   if(a.role==='coach'&&inner.body.dataset.scopedClient!==a.cid)return {ok:false,reason:'coach-scope-mismatch'};
-  if(a.role==='coach'&&a.route==='home'&&(!main.querySelector('.greeting h1')||main.querySelector('.greeting h1').textContent!=='Coaching overview'))return {ok:false,reason:'coach-home-missing'};
+  if(a.role==='coach'&&a.route==='home'&&(!main.querySelector('.greeting h1')||!/^Good (morning|afternoon|evening), Coach!$/.test(main.querySelector('.greeting h1').textContent)))return {ok:false,reason:'coach-home-missing'};
   const metrics=d=>({viewport:d.defaultView.innerWidth,overflow:d.documentElement.scrollWidth>d.defaultView.innerWidth+2});
   const i=metrics(inner),o=metrics(outer),top=metrics(document);
   let slot=null,ok;
