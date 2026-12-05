@@ -60,6 +60,12 @@ try{
   run('python3',[join(here,'test-r12-release-modules-browser.py'),candidate]);
   run('python3',[join(here,'test-r12-dashboard-admin-browser.py'),candidate]);
   run('python3',[join(here,'test-r12-connected-shell-matrix.py'),candidate]);
+  const profileConfig=join(tmp,'firebase-profile.json');
+  writeFileSync(profileConfig,JSON.stringify({firestore:{rules:'candidate.rules'},emulators:{firestore:{host:'127.0.0.1',port:18412},ui:{enabled:false},singleProjectMode:true}}));
+  const packagePath=resolve(here,'../../package.json'),cli=resolve(here,'../../node_modules/firebase-tools/lib/bin/firebase.js');
+  const command=[process.execPath,join(here,'test-r12-profile-rules.cjs'),packagePath,rules].map(s=>"'"+s.replaceAll("'","'\\''")+"'").join(' ');
+  node(cli,'emulators:exec','--project','demo-icare-r12-profile','--config',profileConfig,'--only','firestore',command);
+  writeFileSync(join(resolve(process.env.ICARE_VISUAL_GALLERY_PATH),'program-sync-emulator.json'),JSON.stringify({scope:'isolated Firestore emulator; not live Firebase',confirmedCoachAndClientSnapshots:true,foreignAndClientWriteDenied:true,sourceCommit:process.env.GITHUB_SHA||null},null,2));
   console.log('A2 home structural check complete; visual owner approval pending. No release eligibility.');
   process.exitCode=0;
  }else{

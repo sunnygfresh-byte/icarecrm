@@ -87,6 +87,13 @@ def capture_pair(refpage,page,role,width,mode,route):
    return hashlib.sha256(base64.b64decode(m[1])).hexdigest() if m else None
   lh=photo(ref_frame.locator(".hero.hybrid").first);rh=photo(cand_frame.locator(".r12-connected-client-hero").first)
   assert lh and lh==rh,"Client hero photograph differs from locked source"
+  def crop(locator):
+   return locator.evaluate("""e=>{const c=getComputedStyle(e,'::before'),b=e.getBoundingClientRect();return {viewport:innerWidth,width:b.width,height:b.height,left:parseFloat(c.left),right:parseFloat(c.right),top:parseFloat(c.top),bottom:parseFloat(c.bottom),size:c.backgroundSize,position:c.backgroundPosition,opacity:c.opacity,mask:c.maskImage,composite:c.maskComposite}}""")
+  lc,rc=crop(ref_frame.locator(".hero.hybrid").first),crop(cand_frame.locator(".r12-connected-client-hero").first)
+  if width==1440:
+   assert abs(rc["left"])<=1 and abs(rc["right"]/rc["width"]-.63)<.015, f"Desktop image is not on the left: {rc}"
+   assert rc["size"]==lc["size"] and rc["position"]==lc["position"] and rc["opacity"]==lc["opacity"] and rc["mask"]==lc["mask"] and rc["composite"]==lc["composite"], f"Desktop crop differs: {lc} {rc}"
+  (gallery/(key+"-hero-position.json")).write_text(json.dumps({"reference":lc,"candidate":rc,"photoSHA256":lh,"desktopCropVerified":width==1440,"mobilePolicy":"A7 candidate visual baseline; only label changes"},indent=2),encoding="utf8")
   (gallery/(key+"-component-audit.json")).write_text(json.dumps({"photoSHA256":lh,"candidatePhotoSHA256":rh,"components":records,"mobileTypography":"A6 candidate is owner-selected; reference differences may be authorized"},indent=2),encoding="utf8")
  pairs.append({"pixelDifference":diff.name if diff else None,"rawChangedPixelPercent":round(changed,3) if changed is not None else None,"role":role,"width":width,"theme":mode,"route":route,"reference":before.name,"candidate":after.name,"referenceSHA256":hashlib.sha256(before.read_bytes()).hexdigest(),"candidateSHA256":hashlib.sha256(after.read_bytes()).hexdigest()})
 
@@ -149,6 +156,26 @@ with sync_playwright() as p:
          expect(inner.locator("[data-r12-program-label]")).to_have_text("Stronger 40+ · Week 8 of 16")
          expect(inner.locator(".r12-strength-line")).to_be_visible()
        if refpage is not None and width in (1440,390):capture_pair(refpage,page,role,width,mode,route)
+       if a2 and route=="home":
+        # Exercise real staged renderer refresh from changed authorized synthetic host projection.
+        # This is deliberately not represented as a live Firebase test.
+        label=inner.locator("[data-r12-program-label]")
+        body=inner.locator("body")
+        refresh="e=>e.ownerDocument.defaultView."+("__icareScopedRefresh()" if role=="coach" else "__icareRefresh()")
+        original=page.evaluate("()=>structuredClone(model.rows.profile[0])")
+        try:
+         page.evaluate("()=>{Object.assign(model.rows.profile[0],{program:'Reassigned program',durationWeeks:20,pausedDays:7});model.program='Reassigned program'}")
+         body.evaluate(refresh)
+         expect(label).to_have_text("Reassigned program · Week 7 of 20")
+         page.evaluate("()=>{model.rows.profile[0].pausedDays=0}")
+         body.evaluate(refresh)
+         expect(label).to_have_text("Reassigned program · Week 8 of 20")
+         if gallery and engine=="chromium":
+          (gallery/(f"{role}-{width}-{mode}-program-update.json")).write_text(json.dumps({"scope":"synthetic host refresh, not live Firebase","initial":"Stronger 40+ · Week 8 of 16","reassigned":"Reassigned program · Week 7 of 20","scheduleChanged":"Reassigned program · Week 8 of 20","passed":True},indent=2),encoding="utf8")
+        finally:
+         page.evaluate("(p)=>{model.rows.profile[0]=p;model.program=p.program}",original)
+         body.evaluate(refresh)
+        expect(label).to_have_text("Stronger 40+ · Week 8 of 16")
       except Exception as exc:
        failures.append((engine,role,width,mode,route,type(exc).__name__,str(exc)[:350]))
      print("MATRIX",engine,role,width,mode,"checked",len(routes[role]),flush=True)

@@ -2,7 +2,7 @@ const {createRequire}=require('node:module');
 const fs=require('node:fs');
 const r=createRequire(process.argv[2]);
 const {initializeTestEnvironment,assertSucceeds,assertFails}=r('@firebase/rules-unit-testing');
-const {doc,setDoc,getDoc,updateDoc}=r('firebase/firestore');
+const {doc,setDoc,getDoc,updateDoc,onSnapshot}=r('firebase/firestore');
 const base='icareV4Tenants/tenant-a/';
 (async()=>{
  const env=await initializeTestEnvironment({projectId:'demo-icare-r12-profile',firestore:{host:'127.0.0.1',port:18412,rules:fs.readFileSync(process.argv[3],'utf8')}});
@@ -29,6 +29,12 @@ const base='icareV4Tenants/tenant-a/';
   await assertFails(updateDoc(profile(client),schedule));await assertFails(updateDoc(profile(foreign),schedule));await assertFails(updateDoc(profile(coach),{durationWeeks:16}));
   await assertSucceeds(updateDoc(profile(coach),schedule));const scheduled=await assertSucceeds(getDoc(profile(client)));if(scheduled.data().durationWeeks!==16)throw Error('Client schedule not synchronized');
   await assertFails(updateDoc(profile(coach),{durationWeeks:0}));
+  // Independent authenticated readers must both observe committed updates, not local pending/cache writes.
+  const watch=(db,want)=>{let stop=()=>{},timer;const promise=new Promise((resolve,reject)=>{timer=setTimeout(()=>{stop();reject(Error('Confirmed schedule snapshot timed out'));},15000);stop=onSnapshot(profile(db),{includeMetadataChanges:true},s=>{if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites&&s.exists()&&Object.entries(want).every(([k,v])=>s.data()[k]===v)){clearTimeout(timer);stop();resolve(s.data());}},e=>{clearTimeout(timer);stop();reject(e);});});return {promise,close(){clearTimeout(timer);stop();}};};
+  const next={program:'Reassigned program',durationWeeks:20,pausedDays:7};
+  const observers=[watch(coach,next),watch(client,next)];
+  try{await assertSucceeds(updateDoc(profile(coach),next));await Promise.all(observers.map(x=>x.promise));}finally{observers.forEach(x=>x.close());}
+  await assertFails(updateDoc(profile(client),{durationWeeks:30}));await assertFails(updateDoc(profile(foreign),{durationWeeks:30}));
   console.log('PASS: profile persistence and coach/client/tenant authorization against candidate emulator rules.');
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e.message);process.exitCode=1;});
