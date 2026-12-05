@@ -24,11 +24,22 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../a22-report
-          cp package-lock.json ../a22-report/baseline-lock.json
           node --version
           java -version
+          test -s package.json
+          if [ ! -s package-lock.json ]; then
+            echo 'Baseline lockfile is not tracked; resolving a fresh rehearsal baseline without scripts.'
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict
+            echo 'fresh registry resolution; not the original local A21 lockfile' > ../a22-report/baseline-provenance.txt
+          else
+            echo 'existing checkout lockfile' > ../a22-report/baseline-provenance.txt
+          fi
+          node -e 'const p=require("./package.json"),l=require("./package-lock.json");if(!l.packages || l.packages[""].devDependencies["firebase-tools"]!==p.devDependencies["firebase-tools"])throw Error("Invalid baseline lockfile");'
+          cp package-lock.json ../a22-report/baseline-lock.json
+          npm audit --json > ../a22-report/baseline-audit.json || true
+          npm audit --omit=dev --json > ../a22-report/baseline-runtime-audit.json || true
           npm view firebase-tools@15.38.1 version engines --json
-          npm install --save-dev --save-exact firebase-tools@15.38.1 --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm install --save-dev --save-exact firebase-tools@15.38.1 --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict
           cp package.json ../a22-report/candidate-package.json
           cp package-lock.json ../a22-report/candidate-lock.json
           npm audit --json > ../a22-report/full-audit.json || true
@@ -42,7 +53,7 @@ jobs:
           def read(name): return json.loads((p/name).read_text())
           full=read('full-audit.json')
           runtime=read('runtime-audit.json')
-          for r in (full,runtime):
+          for r in (full,runtime,read('baseline-audit.json'),read('baseline-runtime-audit.json')):
               if r.get('error') or not isinstance(r.get('metadata',{}).get('vulnerabilities'),dict):
                   raise SystemExit('HOLD: Audit unavailable; no installation.')
           old=read('baseline-lock.json')['packages']
@@ -54,7 +65,7 @@ jobs:
           counts=full['metadata']['vulnerabilities']
           rc=runtime['metadata']['vulnerabilities']
           clear=all(c.get(k)==0 for c in (counts,rc) for k in ('high','critical'))
-          report={'full':counts,'runtime':rc,'runtimeGraphChanges':delta,'highCriticalClear':clear,'releaseEligible':False,'status':'HOLD'}
+          report={'baselineProvenance':(p/'baseline-provenance.txt').read_text().strip(),'baselineFull':read('baseline-audit.json')['metadata']['vulnerabilities'],'baselineRuntime':read('baseline-runtime-audit.json')['metadata']['vulnerabilities'],'full':counts,'runtime':rc,'runtimeGraphChanges':delta,'highCriticalClear':clear,'releaseEligible':False,'status':'HOLD'}
           (p/'assessment.json').write_text(json.dumps(report,indent=2))
           print(json.dumps(report,indent=2))
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
@@ -96,6 +107,11 @@ jobs:
           ICARE_VISUAL_GALLERY_PATH: a22-visual-gallery
           ICARE_FULL_HOME_ACCEPTANCE: '1'
         run: node proposed-f/multi-coach-review/implementation/r12-combined-offline.mjs multi-coach-pages.zip
+      - name: Require audited regression completion
+        if: steps.review.outputs.proceed == 'false'
+        run: |
+          echo 'HOLD: Audit gate blocked installation. Review retained findings before proceeding.'
+          exit 1
       - name: Retain dependency review only
         if: always()
         uses: actions/upload-artifact@v4
