@@ -94,6 +94,22 @@ def capture_pair(refpage,page,role,width,mode,route):
    assert abs(rc["left"])<=1 and abs(rc["right"]/rc["width"]-.63)<.015, f"Desktop image is not on the left: {rc}"
    assert rc["size"]==lc["size"] and rc["position"]==lc["position"] and rc["opacity"]==lc["opacity"] and rc["mask"]==lc["mask"] and rc["composite"]==lc["composite"], f"Desktop crop differs: {lc} {rc}"
   (gallery/(key+"-hero-position.json")).write_text(json.dumps({"reference":lc,"candidate":rc,"photoSHA256":lh,"desktopCropVerified":width==1440,"mobilePolicy":"A7 candidate visual baseline; only label changes"},indent=2),encoding="utf8")
+  # A10: verify the new home-only dark-mobile canvas rule without altering any approved source.
+  greeting=cand_frame.locator(".r12-client-greeting")
+  state=greeting.evaluate("""e=>{const ancestors=[];for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement){const s=getComputedStyle(p);ancestors.push({tag:p.tagName,id:p.id,classes:p.className,border:s.borderTopWidth,padding:s.padding,background:s.backgroundColor,backgroundImage:s.backgroundImage,shadow:s.boxShadow,radius:s.borderRadius});}const hero=document.querySelector('.r12-connected-client-hero'),tile=document.querySelector('.r12-home-tile'),week=document.querySelector('.r12-home-week');const card=x=>{const s=getComputedStyle(x);return {border:parseFloat(s.borderTopWidth),radius:parseFloat(s.borderTopLeftRadius),background:s.backgroundColor,backgroundImage:s.backgroundImage};};const visible=x=>!!(x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden'&&getComputedStyle(x).display!=='none');return {active:getComputedStyle(e).getPropertyValue('--r12-a10-open-canvas').trim()==='1',ancestors,avatarVisible:[...document.querySelectorAll('body *')].some(x=>x.children.length===0&&x.textContent.trim()==='SM'&&visible(x)),hero:card(hero),tile:card(tile),week:card(week)};}""")
+  target=width==390 and mode=="dark"
+  ref_origin=refpage.locator("#stage iframe").bounding_box()
+  cand_origin=page.frame_locator("#portal").locator("#stage iframe").bounding_box()
+  rg=ref_frame.locator(".greeting").first.bounding_box();cg=greeting.bounding_box()
+  geometry={"reference":{"x":rg["x"]-ref_origin["x"],"y":rg["y"]-ref_origin["y"],"width":rg["width"]},"candidate":{"x":cg["x"]-cand_origin["x"],"y":cg["y"]-cand_origin["y"],"width":cg["width"]}}
+  (gallery/(key+"-outer-canvas-audit.json")).write_text(json.dumps({"scope":"client home, dark mobile only","target":target,"computed":state,"greetingGeometry":geometry},indent=2),encoding="utf8")
+  assert state["active"]==target,"A10 dark-mobile rule leaked or failed to activate"
+  if target:
+   assert not state["avatarVisible"],"Legacy SM avatar remains visible"
+   assert all(a["border"]=="0px" and a["padding"]=="0px" and a["shadow"]=="none" and a["radius"]=="0px" and a["background"]=="rgba(0, 0, 0, 0)" and a["backgroundImage"]=="none" for a in state["ancestors"]),f"Outer wrapper not transparent: {state['ancestors']}"
+   assert all(state[k]["border"]>0 and state[k]["radius"]>0 for k in ("hero","tile","week")),"Independent card border/radius lost"
+   assert abs(geometry["reference"]["x"]-geometry["candidate"]["x"])<=3 and abs(geometry["reference"]["width"]-geometry["candidate"]["width"])<=6,f"Greeting horizontal alignment differs: {geometry}"
+   assert abs(geometry["reference"]["y"]-geometry["candidate"]["y"])<=12,f"Greeting vertical alignment differs: {geometry}"
   (gallery/(key+"-component-audit.json")).write_text(json.dumps({"photoSHA256":lh,"candidatePhotoSHA256":rh,"components":records,"mobileTypography":"A6 candidate is owner-selected; reference differences may be authorized"},indent=2),encoding="utf8")
  pairs.append({"pixelDifference":diff.name if diff else None,"rawChangedPixelPercent":round(changed,3) if changed is not None else None,"role":role,"width":width,"theme":mode,"route":route,"reference":before.name,"candidate":after.name,"referenceSHA256":hashlib.sha256(before.read_bytes()).hexdigest(),"candidateSHA256":hashlib.sha256(after.read_bytes()).hexdigest()})
 
