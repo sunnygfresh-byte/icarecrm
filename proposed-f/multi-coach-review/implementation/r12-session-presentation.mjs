@@ -36,7 +36,7 @@ export function connectSessionPresentation(directory){
   const re=/(<script id="app" type="application\/json">)([\s\S]*?)(<\/script>)/;
   assert(re.test(s));return s.replace(re,(_,a,b,c)=>{
    let js=JSON.parse(b);
-   js=exact(js,"return nativeRoute(id==='home'?'clients':id);","const result=nativeRoute(id==='home'?'clients':id);if(id==='home'){selected='home';navs();}return result;");
+   js=exact(js,"return nativeRoute(id==='home'?'clients':id);","const result=nativeRoute(id==='home'?'clients':id);if(id==='home'){selected='home';document.body.classList.add('momentum-home');document.body.classList.remove('momentum-module');navs();const hd=document.querySelector('#main > .official-module-head');if(hd&&typeof brandMarkup==='function'){hd.className='head';hd.innerHTML='<div class=\"mobilebrand\">'+brandMarkup()+'</div><button type=\"button\" class=\"search\" data-route=\"clients\">Open your profile</button><div class=\"profile\"><button type=\"button\" class=\"iconbtn\" data-route=\"messages\" aria-label=\"Notifications\">♧</button><button type=\"button\" class=\"iconbtn\" data-help aria-label=\"Help\">?</button></div>';if(typeof brandHome==='function')brandHome();if(typeof fInstallControls==='function')fInstallControls();}}return result;");
    return a+JSON.stringify(js).replace(/</g,'\\u003c').replace(/>/g,'\\u003e')+c;
   });
  });

@@ -10,6 +10,16 @@ origin="https://icare-beta-v4-multi.pages.dev"
 rows={"profile":[{"displayName":"Synthetic client","program":"Foundation","startDate":"2026-12-01"}],"contact":[{"phone":"5550100","goal":"Synthetic goal"}],"programs":[{"title":"Foundation"}],"workouts":[{"id":"synthetic-workout","title":"Synthetic workout"}],"calendar":[{"title":"Synthetic appointment","date":"2026-12-16","time":"10:00"}],"checkins":[],"messages":[],"nutritionLogs":[],"trainingLogs":[],"appointmentRequests":[],"measurements":[],"checkinReviews":[],"sharedNotes":[],"photoUploads":[],"documentUploads":[]}
 import json
 model={"clientId":"synthetic-client","displayName":"Synthetic client","program":"Foundation","startDate":"2026-12-01","permissions":{k:True for k in ["viewProfile","editContact","viewCalendar","requestAppointment","viewPrograms","viewWorkouts","logTraining","completeWorkout","recordMeasurements","viewProgress","uploadPhotos","viewPhotos","uploadDocuments","viewResources","completeOnboarding","submitCheckins","viewCheckins","viewNutrition","logNutrition","viewSharedNotes","submitNotes","exportOwn"]},"rows":rows,"canSend":True}
+# Synthetic records are supplied by this offline-only host, never by the production bundle.
+from datetime import datetime,timezone
+from zoneinfo import ZoneInfo
+now=datetime.now(timezone.utc)
+day=now.astimezone(ZoneInfo('America/Toronto')).date().isoformat()
+roster=[{'clientId':'synthetic-client','coachUid':'synthetic-coach','active':True}]
+assignments=[{'clientId':'synthetic-client','id':f'synthetic-occurrence-{i}','dueDate':day,'dueTime':'00:00'} for i in range(25)]
+completions=[{'clientId':'synthetic-client','assignmentId':r['id'],'completedAt':now.isoformat()} for r in assignments[:19]]
+model['analytics']={'clientId':'synthetic-client','coach':{'confirmed':True,'complete':True,'coachUid':'synthetic-coach','timezone':'America/Toronto','roster':roster,'assignments':assignments,'completions':completions},'program':{'confirmed':True,'complete':True,'milestones':[{'id':str(i),'completed':i<7} for i in range(16)]},'strength':{'confirmed':True,'complete':True,'exerciseId':'synthetic-squat','reps':5,'rows':[{'id':str(i),'exerciseId':'synthetic-squat','at':f'2026-11-{i+10:02}T12:00:00Z','weightKg':v,'unit':'kg','reps':5} for i,v in enumerate([50,55,53,60,60,64])]}}
+
 a2=os.environ.get('ICARE_VISUAL_A2')=='1'
 routes=ROUTES if os.environ.get('ICARE_VISUAL_ALL')=='1' else ({r:{'home':ROUTES[r]['home']} for r in ROUTES} if a2 else ROUTES)
 widths=(1440,390) if a2 else WIDTHS
@@ -102,11 +112,15 @@ with sync_playwright() as p:
          expect(inner.locator("#main .week button")).to_have_count(7)
          expect(inner.locator("#main .metrics button")).to_have_count(4)
          expect(inner.locator("#main .hero.hybrid")).to_be_visible()
+         expect(inner.locator(".hybrid-ring svg text")).to_have_text("76%")
+         expect(inner.locator(".r12-strength-line")).to_be_visible()
         else:
          expect(inner.locator(".r12-home-week span")).to_have_count(7)
          expect(inner.locator(".r12-home-metrics button")).to_have_count(4)
          expect(inner.locator(".r12-confirmed-records button")).to_have_count(6)
          expect(inner.locator(".r12-connected-client-hero")).to_be_visible()
+         expect(inner.locator(".r12-home-status svg text").first).to_have_text("44%")
+         expect(inner.locator(".r12-strength-line")).to_be_visible()
        if refpage is not None and width in (1440,390):capture_pair(refpage,page,role,width,mode,route)
       except Exception as exc:
        failures.append((engine,role,width,mode,route,type(exc).__name__,str(exc)[:350]))
@@ -124,7 +138,7 @@ if gallery:
  manifest={"scope":"synthetic offline comparison only; independent authenticated parity not verified","sourceCommit":os.environ.get("GITHUB_SHA"),"designSHA256":design_hash,"candidateStaticSHA256":{n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in ("scoped-coach.html","approved-client.html","coach.js","client.js")},"complete":complete,"pairs":pairs,"visualParity":"PENDING INDEPENDENT REVIEW","releaseEligible":False}
  (gallery/"gallery.json").write_text(json.dumps(manifest,indent=2),encoding="utf8")
  # The gallery displays synthetic images only. It does not certify pixel parity.
- html=['<!doctype html><meta charset="utf-8"><title>R12 comparison review</title><style>body{font:16px system-ui;margin:24px}section{margin:24px 0;border-top:1px solid #bbb;padding:16px 0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair img{width:100%;height:auto}figure{margin:0}figcaption{margin:8px 0}</style><h1>Revision 12 synthetic visual review</h1><p>Reference and connected candidate use different fictional records. Review design structure, not pixel equality. Independent authenticated parity remains pending.</p>']
+ html=['<!doctype html><meta charset="utf-8"><title>R12 comparison review</title><style>body{font:16px system-ui;margin:24px}section{margin:24px 0;border-top:1px solid #bbb;padding:16px 0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair img{width:100%;height:auto}figure{margin:0}figcaption{margin:8px 0}</style><h1>Revision 12 synthetic visual review</h1><p>Reference and connected candidate use different fictional records. Dashboard analytics use isolated synthetic input through the same rendering logic; live data integration and independent parity remain pending.</p>']
  for x in pairs:
   html.append('<section><h2>'+x["role"]+' / '+x["route"]+' / '+str(x["width"])+' / '+x["theme"]+'</h2><div class="pair"><figure><figcaption>Locked reference</figcaption><img loading="lazy" src="'+x["reference"]+'"></figure><figure><figcaption>Connected synthetic candidate</figcaption><img loading="lazy" src="'+x["candidate"]+'"></figure></div></section>')
  (gallery/"index.html").write_text("".join(html),encoding="utf8")
