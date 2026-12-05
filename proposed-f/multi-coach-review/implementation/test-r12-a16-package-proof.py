@@ -11,4 +11,14 @@ class ConfigTests(unittest.TestCase):
   s=lambda k:'{apiKey:"AIza'+k*30+'",authDomain:"icare-beta-v4.firebaseapp.com",projectId:"icare-beta-v4",appId:"1:123:web:abcdef"}'
   for v in ["{}",s("a")+s("b"),s("a").replace("projectId","other")]:
    with self.assertRaises(p.SafeGateError):p.extract_config(v)
+ def test_exact_retained_evidence(self):
+  import io,zipfile,json
+  raw=p.pinned_evidence_bytes()
+  self.assertEqual(len(raw),1457)
+  with zipfile.ZipFile(io.BytesIO(raw)) as z:
+   self.assertIsNone(z.testzip())
+   self.assertEqual(sorted(z.namelist()),["r12-dependency-audit.json","r12-offline-evidence.json"])
+   v=json.loads(z.read("r12-offline-evidence.json"))
+   self.assertEqual(v["sourceCommit"],p.SOURCE)
+   self.assertIs(v["releaseEligible"],False)
 if __name__=="__main__":unittest.main()

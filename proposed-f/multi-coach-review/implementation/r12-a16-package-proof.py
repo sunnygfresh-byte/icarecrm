@@ -2,7 +2,7 @@
 """Build the exact accepted A15 source twice, verify hashes, retain redacted HOLD evidence only.
 No provider connection or deployment. Pinned baseline rules are NOT live rules evidence.
 """
-import argparse, hashlib, importlib.util, io, json, os, re, subprocess, sys, tempfile, zipfile
+import argparse, base64, hashlib, importlib.util, io, json, os, re, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 SOURCE="f8de6bb28a7316511f5a9e8931bced81df55a7e9"
 RUN=47484735534
@@ -21,6 +21,12 @@ def gh(endpoint,raw=False):
     return b if raw else json.loads(b)
 def load(path,name):
     spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
+def pinned_evidence_bytes():
+    # Exact, independently downloaded redacted A15 artifact bytes, not a
+    # reconstructed manifest. Cross-run signed ZIP redirects fail in CI.
+    raw=base64.b64decode((Path(__file__).with_name("a15-offline-evidence.zip.b64")).read_text().strip(),validate=True)
+    need(len(raw)==1457 and sha(raw)=="62b98a0508703b3255de8a6bf58eb6abf09ff142c37a5ac8bc523762732b5371","Pinned evidence bytes changed")
+    return raw
 def evidence(impl):
     op=load(impl/"r12-operational-acceptance.py","operational")
     # A15 is the exact, specifically authorized visual repair branch, not main.
@@ -36,8 +42,9 @@ def evidence(impl):
     a=found[0];need(0<a["size_in_bytes"]<=10_000_000,"Evidence size")
     need(a["id"]==15918007408 and a["digest"]=="sha256:62b98a0508703b3255de8a6bf58eb6abf09ff142c37a5ac8bc523762732b5371","Unexpected A15 evidence artifact identity")
     stage("A15 artifact byte integrity")
-    # Explicit API binary accept and version headers; do not decode ZIP bytes as text.
-    raw=subprocess.check_output(["gh","api","-H","Accept: application/octet-stream","-H","X-GitHub-Api-Version: 2022-11-28","repos/"+REPO+"/actions/artifacts/"+str(a["id"])+"/zip"],stderr=subprocess.DEVNULL)
+    # Still verify the live original run and artifact metadata above, then
+    # compare the exact retained binary bytes rather than re-fetch a failing redirect.
+    raw=pinned_evidence_bytes()
     need(len(raw)<=10_000_000 and a["digest"]=="sha256:"+sha(raw),"A15 evidence ZIP byte digest mismatch")
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         local=z.read("r12-offline-evidence.json")
