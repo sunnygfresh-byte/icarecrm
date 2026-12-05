@@ -11,7 +11,7 @@ rows={"profile":[{"displayName":"Synthetic client","program":"Foundation","start
 import json
 model={"clientId":"synthetic-client","displayName":"Synthetic client","program":"Foundation","startDate":"2026-12-01","permissions":{k:True for k in ["viewProfile","editContact","viewCalendar","requestAppointment","viewPrograms","viewWorkouts","logTraining","completeWorkout","recordMeasurements","viewProgress","uploadPhotos","viewPhotos","uploadDocuments","viewResources","completeOnboarding","submitCheckins","viewCheckins","viewNutrition","logNutrition","viewSharedNotes","submitNotes","exportOwn"]},"rows":rows,"canSend":True}
 a2=os.environ.get('ICARE_VISUAL_A2')=='1'
-routes={r:{'home':ROUTES[r]['home']} for r in ROUTES} if a2 else ROUTES
+routes=ROUTES if os.environ.get('ICARE_VISUAL_ALL')=='1' else ({r:{'home':ROUTES[r]['home']} for r in ROUTES} if a2 else ROUTES)
 widths=(1440,390) if a2 else WIDTHS
 expected_cases=2*len(widths)*2*sum(len(r) for r in routes.values())
 csp=None
@@ -43,7 +43,17 @@ def capture_pair(refpage,page,role,width,mode,route):
  after=gallery/(key+"-candidate.png")
  refpage.locator("#stage iframe").screenshot(path=str(before),animations="disabled",timeout=15000)
  page.frame_locator("#portal").locator("#stage iframe").screenshot(path=str(after),animations="disabled",timeout=15000)
- pairs.append({"role":role,"width":width,"theme":mode,"route":route,"reference":before.name,"candidate":after.name,"referenceSHA256":hashlib.sha256(before.read_bytes()).hexdigest(),"candidateSHA256":hashlib.sha256(after.read_bytes()).hexdigest()})
+ from PIL import Image, ImageChops, ImageEnhance
+ with Image.open(before) as left, Image.open(after) as right:
+  left,right=left.convert("RGB"),right.convert("RGB")
+  if left.size==right.size:
+   delta=ImageChops.difference(left,right)
+   diff=gallery/(key+"-pixel-difference.png")
+   ImageEnhance.Contrast(delta).enhance(2).save(diff)
+   changed=sum(1 for px in delta.getdata() if px!=(0,0,0))*100/(left.width*left.height)
+  else:
+   diff=None;changed=None
+ pairs.append({"pixelDifference":diff.name if diff else None,"rawChangedPixelPercent":round(changed,3) if changed is not None else None,"role":role,"width":width,"theme":mode,"route":route,"reference":before.name,"candidate":after.name,"referenceSHA256":hashlib.sha256(before.read_bytes()).hexdigest(),"candidateSHA256":hashlib.sha256(after.read_bytes()).hexdigest()})
 
 with sync_playwright() as p:
  for engine in ("chromium","webkit"):
@@ -85,7 +95,7 @@ with sync_playwright() as p:
       count+=1
       try:
        check_route(page,"#portal",role,route,mode,width,"synthetic-client")
-       if a2:
+       if a2 and route=='home':
         expect(inner.locator(".r12-home-detail-grid")).to_be_visible()
         if role=="coach":
          expect(inner.locator("#main .head")).to_be_visible()

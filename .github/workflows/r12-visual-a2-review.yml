@@ -7,7 +7,7 @@ permissions:
 jobs:
   home-review:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,7 +17,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
         working-directory: proposed-f
-      - run: python3 -m pip install playwright && python3 -m playwright install chromium webkit --with-deps
+      - run: python3 -m pip install playwright pillow && python3 -m playwright install chromium webkit --with-deps
       - name: Download previously pinned beta archive
         env:
           GH_TOKEN: ${{ github.token }}
@@ -25,6 +25,7 @@ jobs:
       - name: Build and compare actual staged home shells with offline synthetic records
         env:
           ICARE_VISUAL_A2: '1'
+          ICARE_VISUAL_ALL: '1'
           ICARE_VISUAL_GALLERY_PATH: a2-visual-gallery
         run: node proposed-f/multi-coach-review/implementation/r12-combined-offline.mjs multi-coach-pages.zip
       - uses: actions/upload-artifact@v4

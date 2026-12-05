@@ -18,8 +18,8 @@ function dashboardSummary(data,root){
  const hero=node("section",undefined,"hero hybrid");
  const intro=node("div");intro.append(node("div","Coach workspace · Momentum & Journey","eyebrow"),node("h2","Stronger clients. Stronger journeys."),node("p","Guide more clients to build strength, energy, and long-term wellness."));
  const action=node("button","Review client programs →","hero-action");action.type="button";action.dataset.route="training";intro.append(action);
- const summary=node("div",undefined,"hybrid-ring");summary.innerHTML='<svg viewBox="0 0 120 120" role="img" aria-label="Program milestone completion not confirmed"><circle cx="60" cy="60" r="43" fill="none" stroke="#d9e9a8" stroke-opacity=".24" stroke-width="12" stroke-dasharray="202.6 270.2" stroke-linecap="round" transform="rotate(135 60 60)"/><text x="60" y="67" text-anchor="middle" font-size="28" fill="#fff8f2">—</text></svg>';
- summary.append(node("small","Program milestones · not confirmed"));
+ const summary=node("div",undefined,"hybrid-ring");summary.innerHTML="<svg class=\"gauge\" viewBox=\"0 0 150 150\" aria-label=\"Client Program Adherence unavailable\" role=\"img\"><circle cx=\"75\" cy=\"75\" r=\"54\" fill=\"none\" stroke=\"currentColor\" opacity=\".13\" stroke-width=\"18\" stroke-dasharray=\"270 340\" transform=\"rotate(130 75 75)\" stroke-linecap=\"round\"/><text x=\"75\" y=\"84\" text-anchor=\"middle\" font-family=\"Georgia\" font-size=\"34\" fill=\"currentColor\">—</text></svg>";
+ summary.append(node("small","Client adherence · this week"));
  hero.append(intro,summary);root.append(hero);
  const metrics=node("div",undefined,"metrics");
  const overview=[{label:"Pending Clients",route:"clients",caption:"New inquiries & onboarding",icon:"clients",kind:"stat-workouts"},{label:"Needs Attention",route:"forms",caption:"Check-ins, missed sessions, or plan updates",icon:"alert",kind:"stat-plan"},{label:"Sessions This Week",route:"calendar",caption:"Weekly total not confirmed",icon:"calendar",kind:"stat-next"},{label:"Workout Plans Completed",route:"training",caption:"Completion not confirmed",icon:"trophy",kind:"stat-streak"}];
@@ -29,7 +29,7 @@ function dashboardSummary(data,root){
  }
  root.append(metrics);
  const grid=node("div",undefined,"grid r12-home-detail-grid");
- const detailCard=(title,route,body)=>{const c=node("article",undefined,"card"),row=node("div",undefined,"row");row.append(node("h3",title),routeButton("Open →",route,"pill"));c.append(row,body);grid.append(c);};
+ const detailCard=(title,route,body)=>{const c=node("article",undefined,"card"),row=node("div",undefined,"row");const heading=node("h3");const icon={progress:"progress",clients:"clients",training:"trophy",messages:"messages"}[route];if(typeof ico==="function")heading.insertAdjacentHTML("beforeend",ico(icon));heading.append(document.createTextNode(" "+title));row.append(heading,routeButton("Open →",route,"pill"));c.append(row,body);grid.append(c);};
  const strength=node("div");strength.style.minHeight="175px";strength.append(node("p","Comparable strength history is not confirmed."),node("small","No sample chart values are used."));
  detailCard("Strength Over Time","progress",strength);
  const client=node("div");client.append(node("strong",data.rows.profile?.[0]?.displayName||"Selected client"),node("p",data.rows.profile?.[0]?.program||"Program not confirmed"),node("small","Progress percentage is not confirmed."));
