@@ -39,7 +39,10 @@ jobs:
           npm audit --json > ../a22-report/baseline-audit.json || true
           npm audit --omit=dev --json > ../a22-report/baseline-runtime-audit.json || true
           npm view firebase-tools@15.38.1 version engines --json
+          npm view tar@8.1.2 version engines --json
+          npm pkg set 'overrides.tar=8.1.2'
           npm install --save-dev --save-exact firebase-tools@15.38.1 --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict
+          node -e 'const p=require("./package.json"),l=require("./package-lock.json");if(p.devDependencies["firebase-tools"]!=="15.38.1"||p.overrides.tar!=="8.1.2")throw Error("Pin mismatch");const t=Object.entries(l.packages).filter(([k])=>/(^|\/)node_modules\/tar$/.test(k));if(!t.length||!t.every(([k,v])=>v.version==="8.1.2"&&v.dev===true))throw Error("Unexpected tar graph or runtime scope");console.log("PASS: All tar instances pinned and development-only");'
           cp package.json ../a22-report/candidate-package.json
           cp package-lock.json ../a22-report/candidate-lock.json
           npm audit --json > ../a22-report/full-audit.json || true
@@ -79,6 +82,27 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node node_modules/firebase-tools/lib/bin/firebase.js --version
           node -e 'require("esbuild").transformSync("const x=1")'
+      - name: Test archive API compatibility with benign fixtures
+        if: steps.review.outputs.proceed == 'true'
+        working-directory: proposed-f
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {mkdtemp,writeFile,mkdir,readFile,rm} from 'node:fs/promises';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import * as tar from 'tar';
+          const dir=await mkdtemp(join(tmpdir(),'a22-tar-'));
+          try {
+            const input=join(dir,'input'),output=join(dir,'output'),archive=join(dir,'fixture.tgz');
+            await mkdir(input);await mkdir(output);
+            await writeFile(join(input,'fixture.txt'),'A22 benign compatibility fixture');
+            await tar.c({cwd:input,file:archive,gzip:true},['fixture.txt']);
+            await tar.x({cwd:output,file:archive});
+            assert.equal(await readFile(join(output,'fixture.txt'),'utf8'),'A22 benign compatibility fixture');
+            console.log('PASS: Common CLI archive file creation and extraction API. Full CLI regressions still required.');
+          } finally {await rm(dir,{recursive:true,force:true});}
+          JS
       - name: Emulator and existing authorization compatibility
         if: steps.review.outputs.proceed == 'true'
         working-directory: proposed-f
@@ -120,3 +144,31 @@ jobs:
           path: a22-report/
           retention-days: 7
           if-no-files-found: warn
+
+  verifier-guards:
+    name: Independent A21 verifier syntax and recovery guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9a8a0a0ddd0c84c07d4ffe8cb9d09ead9560b983
+          path: a21-verifier-reference
+          persist-credentials: false
+      - name: Validate exact pinned browser recovery repair without live credentials
+        run: |
+          python3 - <<'PY'
+          import pathlib, runpy, subprocess
+          p=pathlib.Path('proposed-f/multi-coach-review/implementation')
+          helper=pathlib.Path('a21-verifier-reference')/p/'r12-a21-browser-recovery.py'
+          ns=runpy.run_path(str(helper))
+          source=(p/'r12_live_browser_operator.py').read_text(encoding='utf-8')
+          patched=ns['repair'](source)
+          ns['offline_tests'](patched)
+          compile(patched,'exact-candidate-browser-verifier','exec')
+          subprocess.run(['node','--check',str(p/'r12-live-firebase-read-operator.mjs')],check=True)
+          print('PASS: Pinned browser repair guard cases and verifier syntax; no live test or deployment.')
+          PY
