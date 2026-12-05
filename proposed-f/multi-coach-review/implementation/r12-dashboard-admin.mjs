@@ -18,7 +18,7 @@ export function connectDashboardAdmin(directory){
   assert(re.test(s));
   return s.replace(re,(_,a,b,c)=>{
    let js=JSON.parse(b);
-   js=exact(js,'function show(){',helpers+'\n'+local('r12-dashboard-admin-ui.js')+'\nfunction show(){');
+   js=exact(js,'function show(){',helpers+'\n'+local('r12-dashboard-motion-ui.js')+'\n'+local('r12-dashboard-admin-ui.js')+'\nfunction show(){');
    js=exact(js,"root.append(node('h2','Coaching workspace · '+data.clientId));","if(selected==='home')dashboardSummary(data,root);else root.append(node('h2','Coaching workspace · '+data.clientId));");
    js=exact(js,"if(selected==='backups')root.append(node('p','Backup administration is unavailable in this synthetic view.'));","if(selected==='backups'){messagingSettings(data,root);root.append(node('p','Backup and restore remain operator-only.'));}");
    js=exact(js,'(kind==="editProfile"&&profileTargets.get(form)!==data.clientId)','(kind==="editProfile"&&profileTargets.get(form)!==data.clientId)||(kind==="setMessaging"&&adminTargets.get(form)!==data.clientId)');

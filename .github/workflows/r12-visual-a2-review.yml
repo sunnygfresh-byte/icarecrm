@@ -1,7 +1,6 @@
 name: Proposal F A2 early visual review
 on:
-  push:
-    branches: [v4-r12-proposal-f-visual-repair-a2]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

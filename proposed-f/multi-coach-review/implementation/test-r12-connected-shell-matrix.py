@@ -23,6 +23,7 @@ completions=[{'clientId':'synthetic-client','assignmentId':r['id'],'completedAt'
 model['analytics']={'clientId':'synthetic-client','coach':{'confirmed':True,'complete':True,'coachUid':'synthetic-coach','timezone':'America/Toronto','roster':roster,'assignments':assignments,'completions':completions},'program':{'confirmed':True,'complete':True,'milestones':[{'id':str(i),'completed':i<7} for i in range(16)]},'strength':{'confirmed':True,'complete':True,'exerciseId':'synthetic-squat','reps':5,'rows':[{'id':str(i),'exerciseId':'synthetic-squat','at':f'2026-11-{i+10:02}T12:00:00Z','weightKg':v,'unit':'kg','reps':5} for i,v in enumerate([50,55,53,60,60,64])]}}
 
 a2=os.environ.get('ICARE_VISUAL_A2')=='1'
+home_acceptance=a2 or os.environ.get('ICARE_FULL_HOME_ACCEPTANCE')=='1'
 routes=ROUTES if os.environ.get('ICARE_VISUAL_ALL')=='1' else ({r:{'home':ROUTES[r]['home']} for r in ROUTES} if a2 else ROUTES)
 widths=(1440,390) if a2 else WIDTHS
 expected_cases=2*len(widths)*2*sum(len(r) for r in routes.values())
@@ -182,7 +183,7 @@ with sync_playwright() as p:
       count+=1
       try:
        check_route(page,"#portal",role,route,mode,width,"synthetic-client")
-       if a2 and route=='home':
+       if home_acceptance and route=='home':
         expect(inner.locator(".r12-home-detail-grid")).to_be_visible()
         if role=="coach":
          expect(inner.locator("#main .head")).to_be_visible()
@@ -201,7 +202,7 @@ with sync_playwright() as p:
          expect(inner.locator("[data-r12-program-label]")).to_have_text("Stronger 40+ · Week 8 of 16")
          expect(inner.locator(".r12-strength-line")).to_be_visible()
        if refpage is not None and width in (1440,390):capture_pair(refpage,page,role,width,mode,route)
-       if a2 and route=="home":
+       if home_acceptance and route=="home":
         # Exercise real staged renderer refresh from changed authorized synthetic host projection.
         # This is deliberately not represented as a live Firebase test.
         label=inner.locator("[data-r12-program-label]")

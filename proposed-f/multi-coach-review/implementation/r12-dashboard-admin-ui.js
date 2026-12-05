@@ -36,10 +36,10 @@ function r12Chart(series){
 }
 function r12CoachGauge(result){
  const v=result?.percent;
- const base='<svg class="gauge" viewBox="0 0 150 150" role="img" aria-label="'+(Number.isInteger(v)?v+' percent client program adherence':'Client Program Adherence unavailable')+'"><circle cx="75" cy="75" r="54" fill="none" stroke="currentColor" opacity=".13" stroke-width="18" stroke-dasharray="270 340" transform="rotate(130 75 75)" stroke-linecap="round"/>';
+ const base='<svg data-r12-motion-gauge="adherence" class="gauge" viewBox="0 0 150 150" role="img" aria-label="'+(Number.isInteger(v)?v+' percent client program adherence':'Client Program Adherence unavailable')+'"><circle cx="75" cy="75" r="54" fill="none" stroke="currentColor" opacity=".13" stroke-width="18" stroke-dasharray="270 340" transform="rotate(130 75 75)" stroke-linecap="round"/>';
  const length=Number.isInteger(v)?270*v/100:0,colors=['#66862a','#91b33d','#bed967'];
- const fill=colors.map((color,i)=>{const n=Math.max(0,Math.min(90,length-i*90));return n?'<circle cx="75" cy="75" r="54" stroke="'+color+'" stroke-dasharray="'+n+' 340" transform="rotate('+(130+i*90/340*360)+' 75 75)"/>':'';}).join('');
- return base+'<g fill="none" stroke-width="18" stroke-linecap="round">'+fill+'</g><text x="75" y="84" text-anchor="middle" font-family="Georgia" font-size="34" fill="currentColor">'+(Number.isInteger(v)?v+'%':'—')+'</text></svg>';
+ const fill=colors.map((color,i)=>{const n=Math.max(0,Math.min(90,length-i*90));return n?'<circle data-r12-motion-arc cx="75" cy="75" r="54" stroke="'+color+'" stroke-dasharray="'+n+' 340" transform="rotate('+(130+i*90/340*360)+' 75 75)"/>':'';}).join('');
+ return base+'<g fill="none" stroke-width="18" stroke-linecap="round">'+fill+'</g><text data-r12-motion-count="adherence" x="75" y="84" text-anchor="middle" font-family="Georgia" font-size="34" fill="currentColor">'+(Number.isInteger(v)?v+'%':'—')+'</text></svg>';
 }
 function r12ClientGauge(result){
  const v=result?.percent,ok=Number.isInteger(v);
@@ -81,7 +81,7 @@ function r12ClientGauge(result){
  const strength=node("div");strength.style.minHeight="175px";strength.innerHTML=r12Chart(series);
  detailCard("Strength Over Time","progress",strength);
  const client=node("div");const programLabel=node("p",r12ProgramSchedule(data.rows.profile?.[0]).label);programLabel.dataset.r12ProgramLabel="1";clearInterval(r12CoachScheduleTimer);if(typeof read==="function")r12CoachScheduleTimer=setInterval(()=>{const fresh=read();if(!programLabel.isConnected||!fresh||fresh.clientId!==data.clientId){clearInterval(r12CoachScheduleTimer);return;}programLabel.textContent=r12ProgramSchedule(fresh.rows.profile?.[0]).label;},60000);client.append(node("strong",data.rows.profile?.[0]?.displayName||"Selected client"),programLabel,node("small",programProgress?programProgress.percent+"% complete":"Progress percentage is not confirmed."));
- if(programProgress){const track=node("span",undefined,"track"),fill=node("span");fill.style.width=programProgress.percent+"%";track.append(fill);client.append(track);}client.style.minHeight="175px";detailCard("Client Progress","clients",client);
+ if(programProgress){const track=node("span",undefined,"track"),fill=node("span");fill.style.width=programProgress.percent+"%";fill.dataset.r12MotionBar="selected-program";track.append(fill);client.append(track);}client.style.minHeight="175px";detailCard("Client Progress","clients",client);
  const milestones=node("div");milestones.append(node("p",programProgress?programProgress.completed+" / "+programProgress.total+" verified milestones":"Milestone completion is not confirmed."),node("small","Open the assigned programs to review available records."));
  detailCard("Overall Program Progress","training",milestones);
  const recent=node("div");for(const [key,label] of [["messages","Messages"],["checkins","Check-ins"]]){const rows=data.rows[key];recent.append(node("p",label+": "+(Array.isArray(rows)?(rows.length>=100?"100+":String(rows.length)):"Not confirmed")));}
@@ -89,6 +89,7 @@ function r12ClientGauge(result){
  const scoped=node("section",undefined,"card r12-scoped-records");scoped.append(node("h3","Selected client · confirmed records"),node("p",data.rows.profile?.[0]?.displayName||"Selected client"));
  for(const item of dashboardMetrics(data.rows)){const row=node("div",undefined,"row");row.append(routeButton(item.label,item.route,"pill"),node("strong",item.value));scoped.append(row);}
  root.append(scoped);
+ if(typeof r12DashboardMotion==='function')r12DashboardMotion(root,'coach',data.clientId);
 }
 function messagingSettings(data,root){
  const card=node("section",undefined,"card");card.append(node("h3","Client messaging permissions"));

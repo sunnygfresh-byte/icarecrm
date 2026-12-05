@@ -70,12 +70,12 @@ try{
   process.exitCode=0;
  }else{
  // Run all independent regressions after a successful candidate build.
- for(const file of ['test-r12-client-native-browser.py','test-r12-media-browser.py','test-r12-dashboard-admin-browser.py','test-r12-cross-browser-media.py','test-r12-coach-editor-browser.py','test-r12-release-modules-browser.py','test-r12-connected-shell-matrix.py','test-r12-session-presentation.py'])check(file,()=>run('python3',[join(here,file),candidate]));
+ for(const file of ['test-r12-dashboard-motion-browser.py','test-r12-client-native-browser.py','test-r12-media-browser.py','test-r12-dashboard-admin-browser.py','test-r12-cross-browser-media.py','test-r12-coach-editor-browser.py','test-r12-release-modules-browser.py','test-r12-connected-shell-matrix.py','test-r12-session-presentation.py'])check(file,()=>run('python3',[join(here,file),candidate]));
  check('PNG Worker',()=>node(join(here,'test-r12-media-access.mjs'),join(candidate,'_worker.js')));
  let pdf=readFileSync(join(here,'test-r12-media-access.mjs'),'utf8').replaceAll('client-photo','client-document').replaceAll('uploadPhotos','uploadDocuments').replaceAll('viewPhotos','viewResources').replaceAll('image/png','application/pdf').replaceAll("resource_type:'image'","resource_type:'raw'");
  pdf=pdf.replace('Uint8Array.from([137,80,78,71,13,10,26,10,1])','new TextEncoder().encode("%PDF-1.4\\nsynthetic")').replace("'icare-beta-v4-multi/tenant-a/client-1/client-document/'+hash","'icare-beta-v4-multi/tenant-a/client-1/client-document/'+hash+'.pdf'");
  const pdfTest=join(tmp,'pdf.mjs');writeFileSync(pdfTest,pdf);check('PDF Worker',()=>node(pdfTest,join(candidate,'_worker.js')));
- check('Domain and provider regressions',()=>node('--test',join(here,'test-r12-record-domain.mjs'),join(here,'test-r12-provider-guard.mjs'),join(here,'test-r12-profile-domain.mjs'),join(here,'test-r12-dashboard-admin-domain.mjs'),join(here,'test-r12-provider-failures.mjs'),join(here,'test-r12-media-admin-domain.mjs')));
+ check('Domain and provider regressions',()=>node('--test',join(here,'test-r12-record-domain.mjs'),join(here,'test-r12-provider-guard.mjs'),join(here,'test-r12-profile-domain.mjs'),join(here,'test-r12-dashboard-admin-domain.mjs'),join(here,'test-r12-provider-failures.mjs'),join(here,'test-r12-media-admin-domain.mjs'),join(here,'test-r12-analytics-contract.mjs'),join(here,'test-r12-dashboard-motion.mjs'),join(here,'test-r12-program-schedule.mjs')));
  const config=join(tmp,'firebase.json');
  writeFileSync(config,JSON.stringify({firestore:{rules:'candidate.rules'},emulators:{firestore:{host:'127.0.0.1',port:18412},ui:{enabled:false},singleProjectMode:true}}));
  const packagePath=resolve(here,'../../package.json'),cli=resolve(here,'../../node_modules/firebase-tools/lib/bin/firebase.js');
@@ -83,12 +83,12 @@ try{
   const command=[process.execPath,join(here,test),packagePath,rules].map(s=>"'"+s.replaceAll("'","'\\''")+"'").join(' ');
   check(test,()=>node(cli,'emulators:exec','--project',project,'--config',config,'--only','firestore',command));
  }
- const diagnostic={sourceCommit:process.env.GITHUB_SHA||null,status:failures.length?'FAIL':'PASS',failedSuites:failures,releaseEligible:false};
+ const diagnostic={sourceCommit:process.env.GITHUB_SHA||null,status:failures.length?'FAIL':'PASS',failedSuites:failures,releaseEligible:false,liveProvider:'NOT TESTED',designApproval:'LOCKED BY OWNER',deployment:'NOT EXECUTED'};
  if(process.env.ICARE_DIAGNOSTIC_PATH)writeFileSync(process.env.ICARE_DIAGNOSTIC_PATH,JSON.stringify(diagnostic,null,2)+'\n',{flag:'wx'});
  assert.deepEqual(failures,[],'Independent regression suites failed: '+failures.join(', '));
  // Inventory and checksum of an offline-only package. No release or deployment is created.
  const zip=join(tmp,'offline-candidate.zip');
- run('python3',['-c','from pathlib import Path\nfrom zipfile import ZipFile, ZIP_DEFLATED\nimport sys\np=Path(sys.argv[1])\nwith ZipFile(sys.argv[2],"w",ZIP_DEFLATED) as z:\n for f in sorted(p.iterdir()): z.write(f,f.name)\nwith ZipFile(sys.argv[2]) as z: assert z.testzip() is None',candidate,zip]);
+ run('python3',['-c','from pathlib import Path\nfrom zipfile import ZipFile, ZipInfo, ZIP_DEFLATED\nimport sys\np=Path(sys.argv[1])\nwith ZipFile(sys.argv[2],"w",ZIP_DEFLATED) as z:\n for f in sorted(p.iterdir()):\n  info=ZipInfo(f.name,(1980,1,1,0,0,0));info.compress_type=ZIP_DEFLATED;info.create_system=3;info.external_attr=0o100644<<16;z.writestr(info,f.read_bytes())\nwith ZipFile(sys.argv[2]) as z: assert z.testzip() is None',candidate,zip]);
  const report={scope:'offline-only; not deployable',releaseEligible:false,sourceCommit:process.env.GITHUB_SHA||null,designSHA256:digest(readFileSync(locked)),zipSHA256:digest(readFileSync(zip)),files:expected,individualFileSHA256:Object.fromEntries(expected.map(name=>[name,digest(readFileSync(join(candidate,name)))])),rulesSHA256:digest(readFileSync(rules)),liveProvider:'NOT TESTED',nativeFullParity:'NOT VERIFIED',ownerApproval:'NOT REQUESTED',deployment:'NOT EXECUTED'};
  console.log(JSON.stringify(report));
  if(process.env.ICARE_OFFLINE_EVIDENCE_PATH)writeFileSync(process.env.ICARE_OFFLINE_EVIDENCE_PATH,JSON.stringify(report,null,2)+'\n',{flag:'wx'});

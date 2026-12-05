@@ -1,7 +1,7 @@
 name: Revision 12 combined engineering offline acceptance
 on:
   push:
-    branches: [v4-r12-combined-engineering-review]
+    branches: [v4-r12-combined-engineering-review, v4-r12-proposal-f-visual-repair-a2]
 permissions:
   contents: read
 jobs:
@@ -23,7 +23,7 @@ jobs:
         working-directory: proposed-f
       - name: Install isolated browser test dependencies
         run: |
-          python3 -m pip install playwright
+          python3 -m pip install playwright pillow
           python3 -m playwright install chromium webkit --with-deps
       - name: Dependency vulnerability inventory (report only; no automatic upgrades)
         working-directory: proposed-f
@@ -56,6 +56,7 @@ jobs:
           ICARE_OFFLINE_EVIDENCE_PATH: r12-offline-evidence.json
           ICARE_DIAGNOSTIC_PATH: r12-regression-diagnostics.json
           ICARE_VISUAL_GALLERY_PATH: r12-visual-gallery
+          ICARE_FULL_HOME_ACCEPTANCE: '1'
         run: node proposed-f/multi-coach-review/implementation/r12-combined-offline.mjs multi-coach-pages.zip
       - name: Retain redacted offline evidence (not a deployable archive)
         uses: actions/upload-artifact@v4

@@ -30,10 +30,31 @@ const base='icareV4Tenants/tenant-a/';
   await assertSucceeds(updateDoc(profile(coach),schedule));const scheduled=await assertSucceeds(getDoc(profile(client)));if(scheduled.data().durationWeeks!==16)throw Error('Client schedule not synchronized');
   await assertFails(updateDoc(profile(coach),{durationWeeks:0}));
   // Independent authenticated readers must both observe committed updates, not local pending/cache writes.
-  const watch=(db,want)=>{let stop=()=>{},timer;const promise=new Promise((resolve,reject)=>{timer=setTimeout(()=>{stop();reject(Error('Confirmed schedule snapshot timed out'));},15000);stop=onSnapshot(profile(db),{includeMetadataChanges:true},s=>{if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites&&s.exists()&&Object.entries(want).every(([k,v])=>s.data()[k]===v)){clearTimeout(timer);stop();resolve(s.data());}},e=>{clearTimeout(timer);stop();reject(e);});});return {promise,close(){clearTimeout(timer);stop();}};};
+  const watch=(db,label,before,want)=>{
+   let stop=()=>{},timer,readyResolve,readyReject,doneResolve,doneReject,ready=false,last=null;
+   const readyPromise=new Promise((a,b)=>{readyResolve=a;readyReject=b});
+   const promise=new Promise((a,b)=>{doneResolve=a;doneReject=b});
+   // Attach rejection handlers now; the test still awaits and fails on either rejection.
+   readyPromise.catch(()=>{});promise.catch(()=>{});
+   const matches=(s,v)=>Object.entries(v).every(([k,x])=>s.data()[k]===x);
+   const fail=e=>{clearTimeout(timer);stop();readyReject(e);doneReject(e);};
+   timer=setTimeout(()=>fail(Error(label+' confirmed snapshot timeout; ready='+ready+' last='+JSON.stringify(last))),30000);
+   stop=onSnapshot(profile(db),{includeMetadataChanges:true},s=>{
+    last={cache:s.metadata.fromCache,pending:s.metadata.hasPendingWrites,exists:s.exists(),program:s.exists()?s.data().program:null};
+    if(s.metadata.fromCache||s.metadata.hasPendingWrites||!s.exists())return;
+    if(!ready&&matches(s,before)){ready=true;readyResolve();}
+    if(ready&&matches(s,want)){clearTimeout(timer);stop();doneResolve(s.data());}
+   },fail);
+   return {ready:readyPromise,promise,close(){clearTimeout(timer);stop();}};
+  };
   const next={program:'Reassigned program',durationWeeks:20,pausedDays:7};
-  const observers=[watch(coach,next),watch(client,next)];
-  try{await assertSucceeds(updateDoc(profile(coach),next));await Promise.all(observers.map(x=>x.promise));}finally{observers.forEach(x=>x.close());}
+  // A distinct coach reader models another device, and avoids observing its own local write.
+  const observers=[watch(ctx('coach-a'),'coach reader',schedule,next),watch(ctx('client-a'),'client reader',schedule,next)];
+  try{
+   await Promise.all(observers.map(x=>x.ready));
+   await assertSucceeds(updateDoc(profile(coach),next));
+   await Promise.all(observers.map(x=>x.promise));
+  }finally{observers.forEach(x=>x.close());}
   await assertFails(updateDoc(profile(client),{durationWeeks:30}));await assertFails(updateDoc(profile(foreign),{durationWeeks:30}));
   console.log('PASS: profile persistence and coach/client/tenant authorization against candidate emulator rules.');
  }finally{await env.cleanup();}
