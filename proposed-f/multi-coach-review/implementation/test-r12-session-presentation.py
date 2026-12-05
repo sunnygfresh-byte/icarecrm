@@ -17,7 +17,18 @@ for role,file in (("coach","scoped-coach.html"),("client","approved-client.html"
   assert "classList.toggle('momentum-home',id==='home')" in app
  else:
   app=json.loads(re.search(r'<script id="app" type="application/json">([\s\S]*?)</script>',shell)[1])
-  assert "if(id==='home'){selected='home';navs();}" in app
+  # Require the actual connected route to restore selection and home state before
+  # navigation refresh and shared mobile rendering. No dependency on obsolete
+  # byte-for-byte shorthand; the full browser matrix independently tests routes.
+  home_route=re.search(r"const result=nativeRoute\(id==='home'\?'clients':id\);if\(id==='home'\)\{([\s\S]*?)\}return result;",app)
+  assert home_route, "Client home dispatch missing"
+  body=home_route[1]
+  steps=["selected='home'","classList.add('momentum-home')","classList.remove('momentum-module')","navs()","r12MountNativeClientHome()"]
+  offsets=[body.index(step) for step in steps]
+  assert offsets==sorted(offsets), "Client home selection/state/navigation order changed"
+  assert "function r12MountNativeClientHome()" in app
+  assert "frame.isConnected&&mq.matches&&document.body.classList.contains('momentum-home')" in app
+  assert "frame.isConnected&&mq.matches&&document.body.classList.contains('dark')" not in app
   legacy=json.loads(re.search(r'<script id="legacy" type="application/json">([\s\S]*?)</script>',shell)[1])
   for key in ("clientJourney","clientMonthJourney"):
    assert "Small steps. A stronger you." in legacy[key]

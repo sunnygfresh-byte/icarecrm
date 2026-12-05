@@ -15,10 +15,10 @@ assert "editorTargets.get(form)!==data.clientId" in app
 origin="https://icare-beta-v4-multi.pages.dev"
 outer="""<!doctype html><script>
 window.model={clientId:'synthetic-a',rows:{profile:[{displayName:'Synthetic A',program:'Foundation',startDate:'2026-12-01'}],contact:[{phone:'5550100',goal:'Strength'}],programs:[],workouts:[],calendar:[],trainingLogs:[],appointmentRequests:[],messages:[],measurements:[],checkins:[],checkinReviews:[],sharedNotes:[],nutritionLogs:[],photoUploads:[],documentUploads:[]}};
-window.writes=[];window.statusText='';window.holdSave=false;window.finishSave=null;
+window.writes=[];window.statusText='';window.statusEvents=[];window.holdSave=false;window.finishSave=null;window.completedWrites=0;
 window.__icareScopedCoachRead=()=>model?structuredClone(model):null;
 window.__icareScopedCoachReady=()=>{};
-window.__icareScopedCoachStatus=(_,s)=>{statusText=s;};
+window.__icareScopedCoachStatus=(_,s)=>{statusText=s;statusEvents.push(s);};
 window.__icareScopedCoachCommunication=async()=>({read:true,send:false});
 window.__icareScopedCoachWrite=async(_,cid,kind,input)=>{
  writes.push({cid,kind,input:structuredClone(input)});
@@ -30,6 +30,7 @@ window.__icareScopedCoachWrite=async(_,cid,kind,input)=>{
  else{const row=rows.find(x=>x.id===input.id);Object.assign(row,input,{revision:row.revision+1});}
  }else if(kind==='editProfile'){model.rows.profile=[{displayName:input.displayName,program:input.program,startDate:input.startDate}];}
  else if(kind==='editContact'){model.rows.contact=[input];}
+ completedWrites++;
 };
 </script><iframe id="shell" src="/synthetic-shell"></iframe>"""
 shell="""<!doctype html><select id="route"><option value="clients">clients</option><option value="home">home</option><option value="training">training</option><option value="calendar">calendar</option><option value="backups">backups</option><option value="messages">messages</option><option value="progress">progress</option><option value="forms">forms</option><option value="notes">notes</option></select><iframe id="inner" src="/synthetic-inner"></iframe><script>document.getElementById('route').onchange=e=>document.getElementById('inner').contentWindow.route(e.target.value)</script>"""
@@ -53,7 +54,10 @@ with sync_playwright() as p:
  def count():return page.evaluate("writes.length")
  route_to("home")
  expect(f.locator("body")).to_have_attribute("data-scoped-client","synthetic-a")
- expect(f.locator(".greeting h1")).to_have_text("Coaching overview")
+ expect(f.locator(".greeting h1")).to_have_text(re.compile(r"^Good (morning|afternoon|evening), Coach!$"))
+ expect(f.locator("body")).to_have_attribute("data-scoped-route","home")
+ expect(f.locator(".hero.hybrid")).to_be_visible()
+ expect(f.locator(".metrics > button")).to_have_count(4)
  page.evaluate("window.savedModel=model;model=null")
  f.locator("body").evaluate("e=>e.ownerDocument.defaultView.__icareScopedRefresh()")
  expect(f.locator("body")).not_to_have_attribute("data-scoped-client","synthetic-a")
@@ -108,7 +112,7 @@ with sync_playwright() as p:
  assert count()==before
  # While a valid save is in flight, switching clients must clear the old
  # rendered form and records, and the old completion must not report success.
- page.evaluate("model.clientId='synthetic-a';holdSave=true")
+ page.evaluate("model.clientId='synthetic-a';holdSave=true;statusText='';statusEvents=[]")
  route_to("progress")
  weight.locator('[name="weightKg"]').fill("76")
  submit(weight)
@@ -119,7 +123,11 @@ with sync_playwright() as p:
  expect(f.locator("#main")).to_contain_text("synthetic-b")
  expect(f.locator("#main")).not_to_contain_text("synthetic-a")
  page.evaluate("finishSave();holdSave=false")
- page.wait_for_function("()=>writes.at(-1)?.cid==='synthetic-a'")
- assert page.evaluate("statusText")!="Native coach save confirmed"
+ page.wait_for_function("()=>completedWrites===writes.length&&writes.at(-1)?.cid==='synthetic-a'")
+ # Flush the async handler and rendering before checking stale completion suppression.
+ page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+ assert "Native coach save confirmed" not in page.evaluate("statusEvents")
+ expect(f.locator("body")).to_have_attribute("data-scoped-client","synthetic-b")
+ expect(f.locator("#main")).not_to_contain_text("synthetic-a")
  page.close();browser.close()
 print("PASS: staged native Coach program/workout/appointment create/edit, profile/contact dispatch and stale target denial (mock host).")
