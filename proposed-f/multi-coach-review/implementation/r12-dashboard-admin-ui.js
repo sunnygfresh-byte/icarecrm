@@ -7,7 +7,8 @@ function dashboardSummary(data,root){
  const profile=node("div",undefined,"profile");profile.append(routeButton("Messages","messages","pill"),node("span","Coach workspace"));
  header.append(brand,directory,profile);root.append(header);
  const heading=node("div",undefined,"greeting"),introText=node("div");
- introText.append(node("div","Welcome back","kicker"),node("h1","Coaching overview"),node("p","Selected client: "+(data.rows.profile?.[0]?.displayName||"Not confirmed")));
+ const hour=new Date().getHours(),greet=hour<12?"Good morning":hour<18?"Good afternoon":"Good evening";
+ introText.append(node("div","Welcome back,","kicker"),node("h1",greet+", Coach!"),node("p","Here’s your client overview for this week."));
  const week=node("div",undefined,"week");week.setAttribute("aria-label","Current week, open calendar");
  const today=new Date(),first=new Date(today.getFullYear(),today.getMonth(),today.getDate()-today.getDay());
  for(let i=0;i<7;i++){const d=new Date(first);d.setDate(first.getDate()+i);const b=routeButton(d.toLocaleDateString("en-US",{weekday:"short"}),"calendar",d.toDateString()===today.toDateString()?"active":"");b.append(document.createElement("br"),document.createTextNode(String(d.getDate())));b.setAttribute("aria-label",d.toLocaleDateString("en-US",{dateStyle:"full"})+" — open calendar");week.append(b);}
@@ -17,24 +18,29 @@ function dashboardSummary(data,root){
  const hero=node("section",undefined,"hero hybrid");
  const intro=node("div");intro.append(node("div","Coach workspace · Momentum & Journey","eyebrow"),node("h2","Stronger clients. Stronger journeys."),node("p","Guide more clients to build strength, energy, and long-term wellness."));
  const action=node("button","Review client programs →","hero-action");action.type="button";action.dataset.route="training";intro.append(action);
- const summary=node("div",undefined,"hybrid-ring");summary.append(node("small","Selected client"),node("strong",data.rows.profile?.[0]?.program||"Program not confirmed"));
+ const summary=node("div",undefined,"hybrid-ring");summary.innerHTML='<svg viewBox="0 0 120 120" role="img" aria-label="Program milestone completion not confirmed"><circle cx="60" cy="60" r="43" fill="none" stroke="#d9e9a8" stroke-opacity=".24" stroke-width="12" stroke-dasharray="202.6 270.2" stroke-linecap="round" transform="rotate(135 60 60)"/><text x="60" y="67" text-anchor="middle" font-size="28" fill="#fff8f2">—</text></svg>';
+ summary.append(node("small","Program milestones · not confirmed"));
  hero.append(intro,summary);root.append(hero);
  const metrics=node("div",undefined,"metrics");
- for(const item of dashboardMetrics(data.rows)){
-  const button=node("button",undefined,"metric");button.type="button";button.dataset.route=item.route;button.classList.add("stat-polished");
-  const span=node("span",undefined,"stat-bottom"),values=node("span",undefined,"stat-data");values.append(node("b",item.value),node("small",item.caption));span.append(values);const visual=node("span",undefined,"stat-visual");visual.setAttribute("aria-hidden","true");if(typeof ico==="function")visual.innerHTML=ico(item.route==="forms"?"trophy":item.route);span.append(visual);button.append(node("strong",item.label),span);metrics.append(button);
+ const overview=[{label:"Pending Clients",route:"clients",caption:"New inquiries & onboarding",icon:"clients",kind:"stat-workouts"},{label:"Needs Attention",route:"forms",caption:"Check-ins, missed sessions, or plan updates",icon:"alert",kind:"stat-plan"},{label:"Sessions This Week",route:"calendar",caption:"Weekly total not confirmed",icon:"calendar",kind:"stat-next"},{label:"Workout Plans Completed",route:"training",caption:"Completion not confirmed",icon:"trophy",kind:"stat-streak"}];
+ for(const item of overview){
+  const button=node("button",undefined,"metric");button.type="button";button.dataset.route=item.route;button.classList.add("stat-polished",item.kind);
+  const span=node("span",undefined,"stat-bottom"),values=node("span",undefined,"stat-data");values.append(node("b","—"),node("small",item.caption));button.setAttribute("aria-label",item.label+": aggregate not confirmed");span.append(values);const visual=node("span",undefined,"stat-visual");visual.setAttribute("aria-hidden","true");if(typeof ico==="function")visual.innerHTML=ico(item.icon);span.append(visual);button.append(node("strong",item.label),span);metrics.append(button);
  }
  root.append(metrics);
  const grid=node("div",undefined,"grid r12-home-detail-grid");
  const detailCard=(title,route,body)=>{const c=node("article",undefined,"card"),row=node("div",undefined,"row");row.append(node("h3",title),routeButton("Open →",route,"pill"));c.append(row,body);grid.append(c);};
- const strength=node("div");strength.append(node("p","Comparable strength history is not confirmed."),node("small","No sample chart values are used."));
- detailCard("Strength over time","progress",strength);
+ const strength=node("div");strength.style.minHeight="175px";strength.append(node("p","Comparable strength history is not confirmed."),node("small","No sample chart values are used."));
+ detailCard("Strength Over Time","progress",strength);
  const client=node("div");client.append(node("strong",data.rows.profile?.[0]?.displayName||"Selected client"),node("p",data.rows.profile?.[0]?.program||"Program not confirmed"),node("small","Progress percentage is not confirmed."));
- detailCard("Client progress","clients",client);
+ client.style.minHeight="175px";detailCard("Client Progress","clients",client);
  const milestones=node("div");milestones.append(node("p","Milestone completion is not confirmed."),node("small","Open the assigned programs to review available records."));
- detailCard("Overall program progress","training",milestones);
+ detailCard("Overall Program Progress","training",milestones);
  const recent=node("div");for(const [key,label] of [["messages","Messages"],["checkins","Check-ins"]]){const rows=data.rows[key];recent.append(node("p",label+": "+(Array.isArray(rows)?(rows.length>=100?"100+":String(rows.length)):"Not confirmed")));}
- detailCard("Messages & tasks","messages",recent);root.append(grid);
+ detailCard("Messages & Tasks","messages",recent);root.append(grid);
+ const scoped=node("section",undefined,"card r12-scoped-records");scoped.append(node("h3","Selected client · confirmed records"),node("p",data.rows.profile?.[0]?.displayName||"Selected client"));
+ for(const item of dashboardMetrics(data.rows)){const row=node("div",undefined,"row");row.append(routeButton(item.label,item.route,"pill"),node("strong",item.value));scoped.append(row);}
+ root.append(scoped);
 }
 function messagingSettings(data,root){
  const card=node("section",undefined,"card");card.append(node("h3","Client messaging permissions"));

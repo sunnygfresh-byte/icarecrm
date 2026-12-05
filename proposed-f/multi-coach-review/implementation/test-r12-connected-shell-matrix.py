@@ -78,7 +78,7 @@ with sync_playwright() as p:
    frame=portal.frame_locator("#stage iframe")
    inner=frame if role=="coach" else frame.frame_locator("#mod")
    for width in widths:
-    page.set_viewport_size({"width":width,"height":1000 if width>=768 else 844})
+    page.set_viewport_size({"width":width,"height":1080 if width>=768 else 844})
     for mode in ("light","dark"):
      portal.locator("#mode").select_option(mode)
      for route,expected in routes[role].items():
@@ -94,7 +94,8 @@ with sync_playwright() as p:
          expect(inner.locator("#main .hero.hybrid")).to_be_visible()
         else:
          expect(inner.locator(".r12-home-week span")).to_have_count(7)
-         expect(inner.locator(".r12-home-metrics button")).to_have_count(6)
+         expect(inner.locator(".r12-home-metrics button")).to_have_count(4)
+         expect(inner.locator(".r12-confirmed-records button")).to_have_count(6)
          expect(inner.locator(".r12-connected-client-hero")).to_be_visible()
        if refpage is not None and width in (1440,390):capture_pair(refpage,page,role,width,mode,route)
       except Exception as exc:
