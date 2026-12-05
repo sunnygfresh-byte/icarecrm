@@ -1,0 +1,68 @@
+name: R12 A18 live acceptance coordinator (HOLD)
+on:
+  push:
+    branches: [v4-r12-a18-live-acceptance]
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+jobs:
+  provenance:
+    name: A15 A16 A17 checkpoint integrity and owner policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact previous workflow and artifact provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 proposed-f/multi-coach-review/implementation/r12-a18-operator.py checkpoints
+          python3 proposed-f/multi-coach-review/implementation/r12-a16-github-policy.py a18-policy-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a18-owner-policy-HOLD-${{ github.sha }}
+          path: a18-policy-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+  operator:
+    name: Read-only preflight, exact package, resume and recovery safeguards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 -m pip install playwright
+      - name: Exercise acceptance gate and fail-closed tests
+        working-directory: proposed-f/multi-coach-review/implementation/
+        run: |
+          python3 -m py_compile r12-a18-operator.py
+          node --check r12-a17-live-rules.mjs
+          python3 test-r12-a18-operator.py
+          python3 test-r12-a17-local-preflight.py
+          python3 test-r12-a16-package-proof.py
+          python3 test-r12-review-package.py
+          python3 test-r12-master-operator.py
+          python3 test-r12-operational-acceptance.py
+          python3 test-r12-owner-review-dossier.py
+          python3 test-r12-live-browser-operator.py
+          node --test test-r12-infrastructure-preflight.mjs test-r12-live-firebase-domain.mjs test-r12-live-sync-domain.mjs test-r12-live-media-fixtures.mjs
+      - name: Verify application source not changed from A17
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json,subprocess,os
+          x=json.loads(subprocess.check_output(["gh","api","repos/"+os.environ["GITHUB_REPOSITORY"]+"/compare/4d9058a97e2aeb8ff4ab2b362250d7de6f3bde85..."+os.environ["GITHUB_SHA"]]))
+          assert x["status"]=="ahead" and x["ahead_by"]==1
+          allowed={".github/workflows/r12-a18-live-acceptance.yml","proposed-f/multi-coach-review/implementation/r12-a18-operator.py","proposed-f/multi-coach-review/implementation/test-r12-a18-operator.py","proposed-f/multi-coach-review/implementation/r12-a18-prepare.ps1","proposed-f/multi-coach-review/implementation/R12-A18-LIVE-ACCEPTANCE-HOLD.md"}
+          assert {f["filename"] for f in x["files"]}==allowed
+          print("PASS: no application, reference or deployment change.")
+          PY
