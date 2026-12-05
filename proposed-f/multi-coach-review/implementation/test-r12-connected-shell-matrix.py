@@ -63,6 +63,29 @@ def capture_pair(refpage,page,role,width,mode,route):
    changed=sum(1 for px in delta.getdata() if px!=(0,0,0))*100/(left.width*left.height)
   else:
    diff=None;changed=None
+ # Client-only A7 component evidence; the reference is never changed.
+ if role=="client" and route=="home":
+  import base64,re
+  ref_frame=refpage.frame_locator("#stage iframe")
+  cand_frame=page.frame_locator("#portal").frame_locator("#stage iframe").frame_locator("#mod")
+  components=[("hero",".hero.hybrid",".r12-connected-client-hero"),("strength",".grid .card:nth-child(1)",".r12-home-detail-grid section:nth-child(1)"),("priorities",".grid .card:nth-child(2)",".r12-home-detail-grid section:nth-child(2)"),("program",".grid .card:nth-child(3)",".r12-home-detail-grid section:nth-child(3)"),("messages",".grid .card:nth-child(4)",".r12-home-detail-grid section:nth-child(4)"),("metrics",".metrics",".r12-home-metrics")]
+  def inspect(locator):
+   return locator.evaluate("""e=>{const p=x=>{const c=getComputedStyle(x),r=x.getBoundingClientRect();return {fontFamily:c.fontFamily,fontSize:c.fontSize,fontWeight:c.fontWeight,lineHeight:c.lineHeight,letterSpacing:c.letterSpacing,color:c.color,backgroundColor:c.backgroundColor,width:r.width,height:r.height}};return {element:p(e),typography:[...e.querySelectorAll('h1,h2,h3,.eyebrow,.r12-hero-eyebrow,p,small,b,strong')].map(x=>({text:x.textContent.slice(0,120),...p(x)})),icons:[...e.querySelectorAll('h3 svg,.task svg,.r12-priorities svg,.stat-visual svg,.r12-metric-icon svg')].map(x=>({viewBox:x.getAttribute('viewBox'),geometry:[...x.querySelectorAll('path,circle,rect')].map(y=>[y.tagName,y.getAttribute('d'),y.getAttribute('cx'),y.getAttribute('cy'),y.getAttribute('r'),y.getAttribute('x'),y.getAttribute('y'),y.getAttribute('width'),y.getAttribute('height'),y.getAttribute('stroke-width')]),...p(x)}))}}""")
+  records=[]
+  for label,ls,rs in components:
+   l,r=ref_frame.locator(ls).first,cand_frame.locator(rs).first
+   expect(l).to_be_visible();expect(r).to_be_visible()
+   files=[]
+   for suffix,loc in [("reference",l),("candidate",r)]:
+    fn=key+"-"+label+"-"+suffix+".png";loc.screenshot(path=str(gallery/fn),animations="disabled",timeout=15000);files.append(fn)
+   records.append({"component":label,"images":files,"reference":inspect(l),"candidate":inspect(r)})
+  def photo(locator):
+   v=locator.evaluate("e=>getComputedStyle(e,'::before').backgroundImage")
+   m=re.search(r'data:image/[^;]+;base64,([A-Za-z0-9+/=]+)',v)
+   return hashlib.sha256(base64.b64decode(m[1])).hexdigest() if m else None
+  lh=photo(ref_frame.locator(".hero.hybrid").first);rh=photo(cand_frame.locator(".r12-connected-client-hero").first)
+  assert lh and lh==rh,"Client hero photograph differs from locked source"
+  (gallery/(key+"-component-audit.json")).write_text(json.dumps({"photoSHA256":lh,"candidatePhotoSHA256":rh,"components":records,"mobileTypography":"A6 candidate is owner-selected; reference differences may be authorized"},indent=2),encoding="utf8")
  pairs.append({"pixelDifference":diff.name if diff else None,"rawChangedPixelPercent":round(changed,3) if changed is not None else None,"role":role,"width":width,"theme":mode,"route":route,"reference":before.name,"candidate":after.name,"referenceSHA256":hashlib.sha256(before.read_bytes()).hexdigest(),"candidateSHA256":hashlib.sha256(after.read_bytes()).hexdigest()})
 
 with sync_playwright() as p:
