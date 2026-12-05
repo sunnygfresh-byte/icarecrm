@@ -1,0 +1,100 @@
+name: R12 A16 exact-candidate release preparation (HOLD)
+on:
+  push:
+    branches: [v4-r12-a16-release-preparation]
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+jobs:
+  exact-package:
+    name: A15 provenance, double-build determinism and package integrity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f8de6bb28a7316511f5a9e8931bced81df55a7e9
+          path: tested
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+        working-directory: tested/proposed-f
+      - name: Fetch checksum-pinned prior release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download icare-beta-v4-multi-native-review --repo "$GITHUB_REPOSITORY" --pattern multi-coach-pages.zip
+      - name: Verify accepted evidence and rebuild twice without provider calls
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ICARE_PYTHON: python3
+        run: python3 proposed-f/multi-coach-review/implementation/r12-a16-package-proof.py --tested tested --prior-zip multi-coach-pages.zip --out a16-package-evidence
+      - name: Retain only redacted checksums and HOLD report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a16-package-HOLD-${{ github.sha }}
+          path: a16-package-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+  operator:
+    name: Live operator, packaging, recovery and approval-gate safeguards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate local operator bridge and all existing evidence gates
+        working-directory: proposed-f/multi-coach-review/implementation
+        run: |
+          python3 -m py_compile r12-a16-package-proof.py r12-a16-local-operator.py r12-a16-github-policy.py
+          python3 test-r12-review-package.py
+          python3 test-r12-master-operator.py
+          python3 test-r12-operational-acceptance.py
+          python3 test-r12-owner-review-dossier.py
+          python3 test-r12-live-browser-operator.py
+          node --test test-r12-infrastructure-preflight.mjs test-r12-live-firebase-domain.mjs test-r12-live-sync-domain.mjs test-r12-live-media-fixtures.mjs
+          node --check prepare-r12-operator.mjs
+          node --check r12-live-firebase-read-operator.mjs
+          node --check r12-live-firebase-sync-operator.mjs
+          node --check r12-live-media-operator.mjs
+      - name: Verify no application or approved reference changes in orchestration commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json,subprocess,os
+          x=json.loads(subprocess.check_output(["gh","api","repos/"+os.environ["GITHUB_REPOSITORY"]+"/compare/f8de6bb28a7316511f5a9e8931bced81df55a7e9..."+os.environ["GITHUB_SHA"]]))
+          assert x["status"]=="ahead" and x["ahead_by"]==1
+          allowed={".github/workflows/r12-a16-release-preparation.yml","proposed-f/multi-coach-review/implementation/r12-a16-package-proof.py","proposed-f/multi-coach-review/implementation/r12-a16-local-operator.py","proposed-f/multi-coach-review/implementation/r12-a16-github-policy.py","proposed-f/multi-coach-review/implementation/R12-A16-RELEASE-HOLD.md"}
+          assert {f["filename"] for f in x["files"]}==allowed
+          print("PASS: exact A15 application source untouched.")
+          PY
+  policy:
+    name: Read-only protected release environment verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check existing owner and release branch restrictions without mutation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 proposed-f/multi-coach-review/implementation/r12-a16-github-policy.py a16-policy-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a16-policy-HOLD-${{ github.sha }}
+          path: a16-policy-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 7
