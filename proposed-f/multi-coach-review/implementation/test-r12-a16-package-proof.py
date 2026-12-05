@@ -21,4 +21,7 @@ class ConfigTests(unittest.TestCase):
    v=json.loads(z.read("r12-offline-evidence.json"))
    self.assertEqual(v["sourceCommit"],p.SOURCE)
    self.assertIs(v["releaseEligible"],False)
+ def test_file_difference_reports_missing_extra_and_changed(self):
+  self.assertEqual(p.mismatches({"a":"1"},{"a":"1"}),{})
+  self.assertEqual(p.mismatches({"a":"2","c":"3"},{"a":"1","b":"4"}),{"a":{"expected":"1","actual":"2"},"b":{"expected":"4","actual":None},"c":{"expected":None,"actual":"3"}})
 if __name__=="__main__":unittest.main()

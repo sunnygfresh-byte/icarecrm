@@ -79,7 +79,9 @@ def public_config(prior):
         cfg=[extract_config(z.read(name).decode("utf8")) for name in ("client.js","coach.js")]
         need(cfg[0]==cfg[1],"Coach/client Firebase config mismatch")
         return cfg[0]
-def offline_rehearsal(impl,prior,t,accepted):
+def mismatches(actual,expected):
+    return {name:{"expected":expected.get(name),"actual":actual.get(name)} for name in sorted(set(actual)|set(expected)) if actual.get(name)!=expected.get(name)}
+def offline_rehearsal(impl,prior,t,accepted,report_path):
     # Reproduce the exact A15 synthetic build path, never relabel synthetic
     # rules as live or relax the actual package builder's active-rules pin.
     # Execute the accepted staging prefix only; the A15 regression report
@@ -95,25 +97,43 @@ def offline_rehearsal(impl,prior,t,accepted):
  cpSync(rules,destination+'.rules',{errorOnExist:true,force:false});
  }finally{rmSync(tmp,{recursive:true,force:true});}
 """
-    # Additional copy import only. All actual build steps remain the exact
-    # accepted A15 code. The eval module resolves imports from impl.
+    # A15 executed from the repository root, not the implementation folder.
+    # esbuild emits source-path comments relative to cwd. Preserve that cwd
+    # while keeping import.meta.url and relative imports anchored in impl.
     code="import {cpSync,existsSync} from 'node:fs';\n"+prefix+tail
     manifests=[]
-    for label in ("one","two"):
-        stage("offline reproducibility rehearsal "+label)
-        dest=t/("offline-"+label)
-        subprocess.run(["node","--input-type=module","-",str(prior),str(dest)],input=code,text=True,cwd=impl,check=True)
-        files={p.name:sha(p.read_bytes()) for p in dest.iterdir() if p.is_file()}
-        need(files==accepted["individualFileSHA256"],"Offline rehearsal output differs from A15 tested bytes")
-        ruleshash=sha(Path(str(dest)+".rules").read_bytes())
-        need(ruleshash==accepted["rulesSHA256"],"Offline candidate rules differ from A15")
-        archive=t/("offline-"+label+".zip")
-        with zipfile.ZipFile(archive,"w",zipfile.ZIP_DEFLATED) as z:
-            for f in sorted(dest.iterdir()):
-                info=zipfile.ZipInfo(f.name,(1980,1,1,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED;info.create_system=3;info.external_attr=0o100644<<16
-                z.writestr(info,f.read_bytes())
-        need(sha(archive.read_bytes())==accepted["zipSHA256"],"Offline ZIP differs from A15 tested digest")
-        manifests.append({"archiveSHA256":sha(archive.read_bytes()),"pages":files,"candidateRulesSHA256":ruleshash})
+    report=json.loads(report_path.read_text())
+    report["rehearsals"]=[]
+    repo_root=impl.parents[2]
+    need((repo_root/".git").exists(),"Accepted checkout root missing")
+    with tempfile.NamedTemporaryFile(mode="w",encoding="utf8",suffix=".mjs",prefix=".a16-rehearsal-",dir=impl,delete=False) as f:
+        f.write(code);entry=Path(f.name)
+    try:
+        for label in ("one","two"):
+            stage("offline reproducibility rehearsal "+label)
+            dest=t/("offline-"+label)
+            subprocess.run(["node",str(entry),str(prior),str(dest)],cwd=repo_root,check=True)
+            files={p.name:sha(p.read_bytes()) for p in dest.iterdir() if p.is_file()}
+            diffs=mismatches(files,accepted["individualFileSHA256"])
+            row={"build":label,"workingDirectory":"accepted repository root","files":files,"fileDifferences":diffs}
+            report["rehearsals"].append(row)
+            report_path.write_text(json.dumps(report,indent=2)+"\n")
+            if diffs:print("A16 file checksum differences: "+json.dumps(diffs,sort_keys=True),flush=True)
+            need(not diffs,"Offline rehearsal differs: "+", ".join(diffs))
+            ruleshash=sha(Path(str(dest)+".rules").read_bytes())
+            row["rulesSHA256"]=ruleshash
+            report_path.write_text(json.dumps(report,indent=2)+"\n")
+            need(ruleshash==accepted["rulesSHA256"],"Offline candidate rules differ from A15")
+            archive=t/("offline-"+label+".zip")
+            with zipfile.ZipFile(archive,"w",zipfile.ZIP_DEFLATED) as z:
+                for f in sorted(dest.iterdir()):
+                    info=zipfile.ZipInfo(f.name,(1980,1,1,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED;info.create_system=3;info.external_attr=0o100644<<16
+                    z.writestr(info,f.read_bytes())
+            row["zipSHA256"]=sha(archive.read_bytes())
+            report_path.write_text(json.dumps(report,indent=2)+"\n")
+            need(row["zipSHA256"]==accepted["zipSHA256"],"Offline ZIP differs from A15 tested digest")
+            manifests.append({"archiveSHA256":row["zipSHA256"],"pages":files,"candidateRulesSHA256":ruleshash})
+    finally:entry.unlink(missing_ok=True)
     need(manifests[0]==manifests[1],"Offline rehearsal builds differ")
     return manifests[0]
 def main():
@@ -145,7 +165,8 @@ def main():
             path=out/"a16-package-evidence.HOLD.json"
             path.write_text(json.dumps(report,indent=2)+"\n")
             print("HOLD: previous live rules pin differs from source reconstruction. No live package will be created.",flush=True)
-            result=offline_rehearsal(impl,prior,t,accepted)
+            result=offline_rehearsal(impl,prior,t,accepted,path)
+            report=json.loads(path.read_text())
             report.update({"offlineReproducibility":"PASS","offlineArchiveSHA256":result["archiveSHA256"],"offlineCandidateRulesSHA256":result["candidateRulesSHA256"],"offlinePageSHA256":result["pages"]})
             path.write_text(json.dumps(report,indent=2)+"\n")
             print("PASS: A15 offline package reproduced twice. Actual release package remains BLOCKED pending exact live rules baseline.",flush=True)
