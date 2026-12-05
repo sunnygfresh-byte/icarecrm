@@ -1,11 +1,11 @@
-// R12 client mobile dark visual projection. Existing connected frame remains the
+// R12 client mobile shared light-reference visual projection (both themes). Existing connected frame remains the
 // sole authorized data source; no Firebase reads/writes, permissions or nav edits.
 function r12MountNativeClientHome(){
  const main=document.getElementById('main'),frame=document.getElementById('mod');
  if(!main||!frame)return;
  const mq=matchMedia('(max-width:480px)');
  const nativeAttr='data-r12-native-home';
- const target=()=>frame.isConnected&&mq.matches&&document.body.classList.contains('dark')&&document.body.classList.contains('momentum-home');
+ const target=()=>frame.isConnected&&mq.matches&&document.body.classList.contains('momentum-home');
  const create=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;};
  const routeMap={train:'training',calendar:'calendar',progress:'progress',messages:'messages',checkin:'forms',nutrition:'nutrition',profile:'clients',photos:'photos'};
  const route=(n,src)=>{const r=routeMap[src?.dataset?.page];if(r)n.dataset.route=r;return n;};

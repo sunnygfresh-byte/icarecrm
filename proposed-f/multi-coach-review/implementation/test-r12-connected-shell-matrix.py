@@ -215,6 +215,7 @@ with sync_playwright() as p:
          page.evaluate("()=>{model.rows.profile[0].pausedDays=0}")
          body.evaluate(refresh)
          expect(label).to_have_text("Reassigned program · Week 8 of 20")
+         if role=="client" and width==390:expect(frame.locator("[data-r12-native-home] [data-r12-program-label]")).to_have_text("Reassigned program · Week 8 of 20")
          if gallery and engine=="chromium":
           (gallery/(f"{role}-{width}-{mode}-program-update.json")).write_text(json.dumps({"scope":"synthetic host refresh, not live Firebase","initial":"Stronger 40+ · Week 8 of 16","reassigned":"Reassigned program · Week 7 of 20","scheduleChanged":"Reassigned program · Week 8 of 20","passed":True},indent=2),encoding="utf8")
         finally:
